@@ -60,12 +60,21 @@ export function removeStorage(key: string): void {
   }
 }
 
+export const PANEL_PRESETS = {
+  wide: { width: 780, height: 780 },
+  compact: { width: 600, height: 640 },
+} as const;
+
+export const PANEL_MIN_WIDTH = 520;
+export const PANEL_MIN_HEIGHT = 440;
+
 export const DEFAULT_CORE_SETTINGS: CoreSettings = {
   dryRun: true,
   readDelay: { min: 400, max: 800 },
   writeDelay: { min: 900, max: 1600 },
   panelCollapsed: false,
   panelSize: 'wide',
+  panelDimensions: { ...PANEL_PRESETS.wide },
   panelPosition: { right: 20, bottom: 20 },
 };
 
@@ -84,7 +93,18 @@ export function loadCoreSettings(): CoreSettings {
       max: saved.writeDelay?.max ?? DEFAULT_CORE_SETTINGS.writeDelay.max,
     },
     panelCollapsed: saved.panelCollapsed ?? DEFAULT_CORE_SETTINGS.panelCollapsed,
-    panelSize: saved.panelSize === 'compact' ? 'compact' : 'wide',
+    panelSize:
+      saved.panelSize === 'compact' || saved.panelSize === 'custom' ? saved.panelSize : 'wide',
+    panelDimensions: {
+      width: Math.max(
+        PANEL_MIN_WIDTH,
+        Math.round(saved.panelDimensions?.width ?? DEFAULT_CORE_SETTINGS.panelDimensions.width),
+      ),
+      height: Math.max(
+        PANEL_MIN_HEIGHT,
+        Math.round(saved.panelDimensions?.height ?? DEFAULT_CORE_SETTINGS.panelDimensions.height),
+      ),
+    },
     panelPosition: {
       right: saved.panelPosition?.right ?? DEFAULT_CORE_SETTINGS.panelPosition.right,
       bottom: saved.panelPosition?.bottom ?? DEFAULT_CORE_SETTINGS.panelPosition.bottom,

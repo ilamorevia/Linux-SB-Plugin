@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import iconSvgRaw from '../../assets/icon.svg?raw';
 import { appRuntime } from '../core/runtime';
+import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../core/storage';
 import { detectSiteTheme, observeSiteTheme, type ThemeMode } from '../core/theme';
 import type { PluginTabDefinition } from '../core/types';
 import { formatTime } from '../core/utils';
@@ -10,11 +11,14 @@ interface ShellAppProps {
   initialTabId?: string;
 }
 
+type ResizeDir = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se';
+
 export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
   const [, setTick] = useState(0);
   const [theme, setTheme] = useState<ThemeMode>(() => detectSiteTheme());
   const [activeTabId, setActiveTabId] = useState<string>(initialTabId || tabs[0]?.id || '');
   const [showLogs, setShowLogs] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; right: number; bottom: number } | null>(null);
 
   useEffect(() => {
@@ -63,10 +67,77 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
     window.addEventListener('mouseup', onUp);
   };
 
+  const onResizeStart = (dir: ResizeDir) => (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = Math.min(settings.panelDimensions.width, window.innerWidth - 20);
+    const startH = Math.min(settings.panelDimensions.height, window.innerHeight - 20);
+    const startRight = settings.panelPosition.right;
+    const startBottom = settings.panelPosition.bottom;
+    const maxW = Math.max(PANEL_MIN_WIDTH, window.innerWidth - 20);
+    const maxH = Math.max(PANEL_MIN_HEIGHT, window.innerHeight - 20);
+
+    setIsResizing(true);
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+
+      let nextW = startW;
+      let nextH = startH;
+      let nextRight = startRight;
+      let nextBottom = startBottom;
+
+      if (dir.includes('w')) {
+        nextW = Math.max(PANEL_MIN_WIDTH, Math.min(maxW, startW - dx));
+      }
+      if (dir.includes('e')) {
+        const clampedW = Math.max(PANEL_MIN_WIDTH, Math.min(maxW, startW + dx));
+        const appliedDelta = clampedW - startW;
+        nextW = clampedW;
+        nextRight = Math.max(8, startRight - appliedDelta);
+      }
+      if (dir.includes('n')) {
+        nextH = Math.max(PANEL_MIN_HEIGHT, Math.min(maxH, startH - dy));
+      }
+      if (dir.includes('s')) {
+        const clampedH = Math.max(PANEL_MIN_HEIGHT, Math.min(maxH, startH + dy));
+        const appliedDelta = clampedH - startH;
+        nextH = clampedH;
+        nextBottom = Math.max(8, startBottom - appliedDelta);
+      }
+
+      appRuntime.updateSettings({
+        panelSize: 'custom',
+        panelDimensions: { width: Math.round(nextW), height: Math.round(nextH) },
+        panelPosition: { right: Math.round(nextRight), bottom: Math.round(nextBottom) },
+      });
+    };
+
+    const onUp = () => {
+      setIsResizing(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   const posStyle = {
     right: `${settings.panelPosition.right}px`,
     bottom: `${settings.panelPosition.bottom}px`,
   };
+
+  const panelStyle = {
+    ...posStyle,
+    width: `${settings.panelDimensions.width}px`,
+    height: `${settings.panelDimensions.height}px`,
+  };
+
+  const isCompactWidth = settings.panelDimensions.width < 660;
 
   const progressPct =
     taskState.progress && taskState.progress.total > 0
@@ -74,8 +145,10 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
       : null;
 
   const togglePanelSize = () => {
+    const goCompact = settings.panelSize !== 'compact';
     appRuntime.updateSettings({
-      panelSize: settings.panelSize === 'wide' ? 'compact' : 'wide',
+      panelSize: goCompact ? 'compact' : 'wide',
+      panelDimensions: goCompact ? { ...PANEL_PRESETS.compact } : { ...PANEL_PRESETS.wide },
     });
   };
 
@@ -94,10 +167,20 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
         </button>
       ) : (
         <section
-          class={`lsb-panel ${settings.panelSize === 'compact' ? 'size-compact' : 'size-wide'}`}
-          style={posStyle}
+          class={`lsb-panel ${isCompactWidth ? 'size-compact' : 'size-wide'} ${isResizing ? '' : 'anim-size'}`}
+          style={panelStyle}
           aria-label="Linux SB 助手控制面板"
         >
+          {/* Drag-resize edges & corners */}
+          <div class="lsb-resize-handle lsb-resize-n" onMouseDown={onResizeStart('n')} title="拖动上边缘调节高度" />
+          <div class="lsb-resize-handle lsb-resize-s" onMouseDown={onResizeStart('s')} title="拖动下边缘调节高度" />
+          <div class="lsb-resize-handle lsb-resize-w" onMouseDown={onResizeStart('w')} title="拖动左边缘调节宽度" />
+          <div class="lsb-resize-handle lsb-resize-e" onMouseDown={onResizeStart('e')} title="拖动右边缘调节宽度" />
+          <div class="lsb-resize-handle lsb-resize-nw" onMouseDown={onResizeStart('nw')} title="拖动左上角自由调节宽高" />
+          <div class="lsb-resize-handle lsb-resize-ne" onMouseDown={onResizeStart('ne')} />
+          <div class="lsb-resize-handle lsb-resize-sw" onMouseDown={onResizeStart('sw')} />
+          <div class="lsb-resize-handle lsb-resize-se" onMouseDown={onResizeStart('se')} />
+
           <header class="lsb-header" onMouseDown={onDragStart}>
             <div class="lsb-title-wrap">
               <div class="lsb-traffic">
@@ -118,10 +201,14 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
             <div class="lsb-header-actions">
               <button
                 class="lsb-btn sm ghost"
-                title={settings.panelSize === 'wide' ? '切换为紧凑尺寸 (580×620)' : '切换为宽敞尺寸 (740×680)'}
+                title={
+                  settings.panelSize === 'compact'
+                    ? `切换为宽敞尺寸 (${PANEL_PRESETS.wide.width}×${PANEL_PRESETS.wide.height})，也可直接拖动四边或左上角自由缩放`
+                    : `切换为紧凑尺寸 (${PANEL_PRESETS.compact.width}×${PANEL_PRESETS.compact.height})，也可直接拖动四边或左上角自由缩放`
+                }
                 onClick={togglePanelSize}
               >
-                {settings.panelSize === 'wide' ? '紧凑' : '宽敞'}
+                {settings.panelSize === 'compact' ? '宽敞' : '紧凑'}
               </button>
               <button
                 class="lsb-btn sm ghost"
@@ -226,8 +313,8 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
                   <span>·</span>
                   <span>{settings.dryRun ? 'Dry-Run 模拟（不发真实 POST）' : '实盘模式'}</span>
                 </div>
-                <div class="lsb-muted" style={{ fontSize: '11px' }}>
-                  {settings.panelSize === 'wide' ? '760×680' : '580×620'}
+                <div class="lsb-muted" style={{ fontSize: '11px' }} title="拖动面板四边或左上角可自由调整宽高">
+                  {settings.panelDimensions.width}×{settings.panelDimensions.height}
                 </div>
               </>
             )}

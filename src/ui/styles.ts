@@ -135,12 +135,11 @@ export const SHADOW_STYLES = `
   display: block;
 }
 
-/* Main Floating Glass Panel — fixed size presets prevent any jump across tabs */
+/* Main Floating Glass Panel — customizable width & height with drag-resize handles */
 .lsb-panel {
   position: fixed;
-  width: 760px;
-  max-width: calc(100vw - 24px);
-  height: min(680px, calc(100vh - 36px));
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 20px);
   display: flex;
   flex-direction: column;
   background: var(--lsb-glass);
@@ -150,12 +149,93 @@ export const SHADOW_STYLES = `
   border-radius: var(--lsb-radius-panel);
   box-shadow: var(--lsb-shadow);
   overflow: hidden;
-  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), height 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 2147483000;
 }
-.lsb-panel.size-compact {
-  width: 580px;
-  height: min(620px, calc(100vh - 36px));
+.lsb-panel.anim-size {
+  transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1), height 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Invisible macOS-style edge & corner resize handles */
+.lsb-resize-handle {
+  position: absolute;
+  z-index: 20;
+  touch-action: none;
+}
+.lsb-resize-n {
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.lsb-resize-s {
+  bottom: 0;
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+.lsb-resize-w {
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.lsb-resize-e {
+  top: 14px;
+  bottom: 14px;
+  right: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.lsb-resize-nw {
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.lsb-resize-ne {
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.lsb-resize-sw {
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nesw-resize;
+}
+.lsb-resize-se {
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+.lsb-resize-nw::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--lsb-text-tertiary);
+  border-left: 1.5px solid var(--lsb-text-tertiary);
+  border-top-left-radius: 2px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.lsb-panel:hover .lsb-resize-nw::after {
+  opacity: 0.55;
+}
+.lsb-resize-nw:hover::after {
+  opacity: 1 !important;
+  border-color: var(--lsb-accent);
 }
 
 /* macOS-inspired Minimalist Header */
@@ -675,7 +755,7 @@ input[type="checkbox"] {
 /* Tables with Hairline Separators */
 .lsb-table-wrap {
   overflow-x: auto;
-  max-height: 295px;
+  max-height: min(440px, 48vh);
   overflow-y: auto;
   border: 0.5px solid var(--lsb-separator);
   border-radius: 10px;
@@ -694,6 +774,20 @@ table.lsb-table td {
   border-bottom: 0.5px solid var(--lsb-separator-subtle);
   text-align: left;
   vertical-align: middle;
+}
+table.lsb-table td.align-top {
+  vertical-align: top;
+}
+.lsb-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lsb-cell-sub {
+  font-size: 11.5px;
+  color: var(--lsb-text-secondary);
+  white-space: nowrap;
+  min-height: 17px;
 }
 table.lsb-table th {
   position: sticky;

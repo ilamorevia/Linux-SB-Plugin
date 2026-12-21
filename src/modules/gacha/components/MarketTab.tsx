@@ -939,12 +939,12 @@ export function MarketTab() {
                             <td>
                               {summary ? (
                                 summary.floorPrice !== null ? (
-                                  <div>
-                                    <div>
+                                  <div class="lsb-cell-stack">
+                                    <div style={{ whiteSpace: 'nowrap' }}>
                                       地板 <strong>{formatNumber(summary.floorPrice)}</strong> · 税后{' '}
                                       {formatNumber(summary.netFloorPrice ?? 0)}
                                       {summary.recycleDiff !== null && (
-                                        <span class="lsb-muted">
+                                        <span class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
                                           {' '}
                                           (比回收 {summary.recycleDiff >= 0 ? `+${summary.recycleDiff}` : summary.recycleDiff})
                                         </span>
@@ -964,89 +964,98 @@ export function MarketTab() {
                                 <span class="lsb-muted">未扫描</span>
                               )}
                             </td>
-                            <td>
-                              <input
-                                type="number"
-                                min={0}
-                                max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
-                                value={draft.quantity}
-                                disabled={taskState.running || item.sellable <= 0}
-                                style={{ width: '64px' }}
-                                onInput={(e) => {
-                                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                                  const val = Number.isFinite(raw)
-                                    ? Math.max(0, Math.min(Math.min(item.sellable, MARKET_MAX_QUANTITY), raw))
-                                    : 0;
-                                  const nextEff = val + (willRelist ? item.activeRemaining : 0);
-                                  setDrafts((prev) => ({
-                                    ...prev,
-                                    [item.name]: {
-                                      ...draft,
-                                      quantity: val,
-                                      manualQty: val !== defaultQty,
-                                      selected: nextEff > 0 ? draft.selected : false,
-                                    },
-                                  }));
-                                }}
-                              />
-                              {willRelist && (
-                                <div class="lsb-muted" style={{ marginTop: '3px', whiteSpace: 'nowrap' }}>
-                                  合并 <strong>{formatNumber(effectiveQty)}</strong>
-                                </div>
-                              )}
-                            </td>
-                            <td>
-                              <div class="lsb-inline-input-group">
+                            <td class="align-top">
+                              <div class="lsb-cell-stack">
                                 <input
                                   type="number"
-                                  min={1}
-                                  max={MARKET_MAX_PRICE}
-                                  value={draft.unitPrice ?? ''}
-                                  placeholder="待扫盘"
-                                  disabled={taskState.running}
-                                  style={{ width: '76px' }}
+                                  min={0}
+                                  max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
+                                  value={draft.quantity}
+                                  disabled={taskState.running || item.sellable <= 0}
+                                  style={{ width: '68px' }}
                                   onInput={(e) => {
-                                    const rawStr = (e.target as HTMLInputElement).value.trim();
-                                    if (!rawStr) {
-                                      setDrafts((prev) => ({
-                                        ...prev,
-                                        [item.name]: { ...draft, unitPrice: null, manualPrice: true },
-                                      }));
-                                      return;
-                                    }
-                                    const val = Math.max(
-                                      1,
-                                      Math.min(MARKET_MAX_PRICE, Number.parseInt(rawStr, 10) || 1),
-                                    );
+                                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                                    const val = Number.isFinite(raw)
+                                      ? Math.max(0, Math.min(Math.min(item.sellable, MARKET_MAX_QUANTITY), raw))
+                                      : 0;
+                                    const nextEff = val + (willRelist ? item.activeRemaining : 0);
                                     setDrafts((prev) => ({
                                       ...prev,
-                                      [item.name]: { ...draft, unitPrice: val, manualPrice: true },
+                                      [item.name]: {
+                                        ...draft,
+                                        quantity: val,
+                                        manualQty: val !== defaultQty,
+                                        selected: nextEff > 0 ? draft.selected : false,
+                                      },
                                     }));
                                   }}
                                 />
-                                {draft.manualPrice && (
-                                  <button
-                                    type="button"
-                                    class="lsb-tag-btn"
-                                    title="已手改，点击恢复按策略自动填价"
-                                    onClick={() => {
-                                      const autoPrice = computeAutoListingPrice(
-                                        summary,
-                                        config.marketPricingStrategy,
-                                        config.marketPriceDelta,
+                                {willRelist && (
+                                  <div class="lsb-cell-sub">
+                                    合并 <strong>{formatNumber(effectiveQty)}</strong>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                            <td class="align-top">
+                              <div class="lsb-cell-stack">
+                                <div class="lsb-inline-input-group">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={MARKET_MAX_PRICE}
+                                    value={draft.unitPrice ?? ''}
+                                    placeholder="待扫盘"
+                                    disabled={taskState.running}
+                                    style={{ width: '78px' }}
+                                    onInput={(e) => {
+                                      const rawStr = (e.target as HTMLInputElement).value.trim();
+                                      if (!rawStr) {
+                                        setDrafts((prev) => ({
+                                          ...prev,
+                                          [item.name]: { ...draft, unitPrice: null, manualPrice: true },
+                                        }));
+                                        return;
+                                      }
+                                      const val = Math.max(
+                                        1,
+                                        Math.min(MARKET_MAX_PRICE, Number.parseInt(rawStr, 10) || 1),
                                       );
                                       setDrafts((prev) => ({
                                         ...prev,
-                                        [item.name]: {
-                                          ...draft,
-                                          manualPrice: false,
-                                          unitPrice: autoPrice,
-                                        },
+                                        [item.name]: { ...draft, unitPrice: val, manualPrice: true },
                                       }));
                                     }}
-                                  >
-                                    自动
-                                  </button>
+                                  />
+                                  {draft.manualPrice && (
+                                    <button
+                                      type="button"
+                                      class="lsb-tag-btn"
+                                      title="已手改，点击恢复按策略自动填价"
+                                      onClick={() => {
+                                        const autoPrice = computeAutoListingPrice(
+                                          summary,
+                                          config.marketPricingStrategy,
+                                          config.marketPriceDelta,
+                                        );
+                                        setDrafts((prev) => ({
+                                          ...prev,
+                                          [item.name]: {
+                                            ...draft,
+                                            manualPrice: false,
+                                            unitPrice: autoPrice,
+                                          },
+                                        }));
+                                      }}
+                                    >
+                                      自动
+                                    </button>
+                                  )}
+                                </div>
+                                {draft.unitPrice !== null && (
+                                  <div class="lsb-cell-sub">
+                                    税后 {formatNumber(calcMarketNetPrice(draft.unitPrice))}
+                                  </div>
                                 )}
                               </div>
                             </td>

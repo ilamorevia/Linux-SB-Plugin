@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { pluginRegistry } from '../../../core/registry';
 import { appRuntime } from '../../../core/runtime';
+import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../../../core/storage';
 import { downloadTextFile } from '../../../core/utils';
 import { gachaStore } from '../context';
 import { getSsrKeepCount, isUrInstanceProtected, makeUrProtectKey } from '../logic';
@@ -428,6 +429,69 @@ export function SettingsTab() {
               当前为实盘模式，请仔细核对每次执行前的预览确认单；尤其是 SSR 回收操作不可逆。
             </div>
           )}
+        </div>
+
+        <div class="lsb-card">
+          <div class="lsb-card-title">
+            <span>悬浮窗尺寸（也支持直接拖动边框 / 左上角缩放）</span>
+            <button
+              class="lsb-btn sm ghost"
+              onClick={() =>
+                appRuntime.updateSettings({
+                  panelSize: 'wide',
+                  panelDimensions: { ...PANEL_PRESETS.wide },
+                })
+              }
+            >
+              恢复默认
+            </button>
+          </div>
+          <div class="lsb-row">
+            <div class="lsb-field">
+              <label>宽度</label>
+              <input
+                type="number"
+                min={PANEL_MIN_WIDTH}
+                max={1600}
+                step={20}
+                value={settings.panelDimensions.width}
+                onInput={(e) => {
+                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                  if (!Number.isFinite(raw)) return;
+                  appRuntime.updateSettings({
+                    panelSize: 'custom',
+                    panelDimensions: {
+                      width: Math.max(PANEL_MIN_WIDTH, Math.min(1600, raw)),
+                      height: settings.panelDimensions.height,
+                    },
+                  });
+                }}
+              />
+              <span class="lsb-muted">px</span>
+            </div>
+            <div class="lsb-field">
+              <label>高度</label>
+              <input
+                type="number"
+                min={PANEL_MIN_HEIGHT}
+                max={1400}
+                step={20}
+                value={settings.panelDimensions.height}
+                onInput={(e) => {
+                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                  if (!Number.isFinite(raw)) return;
+                  appRuntime.updateSettings({
+                    panelSize: 'custom',
+                    panelDimensions: {
+                      width: settings.panelDimensions.width,
+                      height: Math.max(PANEL_MIN_HEIGHT, Math.min(1400, raw)),
+                    },
+                  });
+                }}
+              />
+              <span class="lsb-muted">px</span>
+            </div>
+          </div>
         </div>
 
         <div class="lsb-card">

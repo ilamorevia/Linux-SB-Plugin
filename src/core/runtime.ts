@@ -43,6 +43,9 @@ export class AppRuntime {
       ...patch,
       readDelay: patch.readDelay ? { ...patch.readDelay } : this.settings.readDelay,
       writeDelay: patch.writeDelay ? { ...patch.writeDelay } : this.settings.writeDelay,
+      panelDimensions: patch.panelDimensions
+        ? { ...patch.panelDimensions }
+        : this.settings.panelDimensions,
       panelPosition: patch.panelPosition ? { ...patch.panelPosition } : this.settings.panelPosition,
     };
     saveCoreSettings(this.settings);

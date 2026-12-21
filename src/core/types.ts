@@ -16,7 +16,12 @@ export interface DelayRange {
   max: number;
 }
 
-export type PanelSizeMode = 'wide' | 'compact';
+export type PanelSizeMode = 'wide' | 'compact' | 'custom';
+
+export interface PanelDimensions {
+  width: number;
+  height: number;
+}
 
 export interface CoreSettings {
   dryRun: boolean;
@@ -24,6 +29,7 @@ export interface CoreSettings {
   writeDelay: DelayRange;
   panelCollapsed: boolean;
   panelSize: PanelSizeMode;
+  panelDimensions: PanelDimensions;
   panelPosition: { right: number; bottom: number };
 }
 
