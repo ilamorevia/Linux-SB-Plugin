@@ -1,9 +1,10 @@
 import { readStorage, writeStorage } from '../../core/storage';
-import { createEmptyPullStats } from './logic';
-import type { GachaConfig, PullStatsRecord } from './types';
+import { createEmptyForgeStats, createEmptyPullStats } from './logic';
+import type { ForgeStatsRecord, GachaConfig, PullStatsRecord } from './types';
 
 const CONFIG_KEY = 'gacha_config';
 const STATS_KEY = 'gacha_pull_stats';
+const FORGE_STATS_KEY = 'gacha_forge_stats';
 
 export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   pullBatches: 1,
@@ -65,4 +66,33 @@ export function loadPullStats(): PullStatsRecord {
 
 export function savePullStats(stats: PullStatsRecord): void {
   writeStorage(STATS_KEY, stats);
+}
+
+export function loadForgeStats(): ForgeStatsRecord {
+  const saved = readStorage<Partial<ForgeStatsRecord>>(FORGE_STATS_KEY, {});
+  const empty = createEmptyForgeStats();
+  return {
+    tiers: {
+      n: {
+        ...empty.tiers.n,
+        ...(saved.tiers?.n ?? {}),
+        byTitle: saved.tiers?.n?.byTitle && typeof saved.tiers.n.byTitle === 'object' ? saved.tiers.n.byTitle : {},
+      },
+      r: {
+        ...empty.tiers.r,
+        ...(saved.tiers?.r ?? {}),
+        byTitle: saved.tiers?.r?.byTitle && typeof saved.tiers.r.byTitle === 'object' ? saved.tiers.r.byTitle : {},
+      },
+      sr: {
+        ...empty.tiers.sr,
+        ...(saved.tiers?.sr ?? {}),
+        byTitle: saved.tiers?.sr?.byTitle && typeof saved.tiers.sr.byTitle === 'object' ? saved.tiers.sr.byTitle : {},
+      },
+    },
+    updatedAt: saved.updatedAt ?? empty.updatedAt,
+  };
+}
+
+export function saveForgeStats(stats: ForgeStatsRecord): void {
+  writeStorage(FORGE_STATS_KEY, stats);
 }

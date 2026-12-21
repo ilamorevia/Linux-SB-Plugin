@@ -1,12 +1,20 @@
 import { appRuntime } from '../../core/runtime';
 import { formatNumber } from '../../core/utils';
-import { createEmptyPullStats } from './logic';
+import { createEmptyForgeStats, createEmptyPullStats } from './logic';
 import { GachaService } from './service';
-import { loadGachaConfig, loadPullStats, saveGachaConfig, savePullStats } from './state';
+import {
+  loadForgeStats,
+  loadGachaConfig,
+  loadPullStats,
+  saveForgeStats,
+  saveGachaConfig,
+  savePullStats,
+} from './state';
 import type {
   ForgeMaterialItem,
   ForgeRunResult,
   ForgeSourceRarity,
+  ForgeStatsRecord,
   GachaConfig,
   MarketOrderRecord,
   MyListing,
@@ -25,6 +33,7 @@ export class GachaStore {
   private config: GachaConfig;
   private historyStats: PullStatsRecord;
   private sessionStats: PullStatsRecord;
+  private forgeStats: ForgeStatsRecord;
   private balance: number | null = null;
   private todayRecyclePrice: number | null = null;
   private catalog: TitleBadgeInfo[] = [];
@@ -59,6 +68,7 @@ export class GachaStore {
     this.config = loadGachaConfig();
     this.historyStats = loadPullStats();
     this.sessionStats = createEmptyPullStats();
+    this.forgeStats = loadForgeStats();
   }
 
   subscribe(fn: Listener): () => void {
@@ -119,6 +129,22 @@ export class GachaStore {
 
   resetSessionStats(): void {
     this.sessionStats = createEmptyPullStats();
+    this.emit();
+  }
+
+  getForgeStats(): ForgeStatsRecord {
+    return this.forgeStats;
+  }
+
+  setForgeStats(stats: ForgeStatsRecord): void {
+    this.forgeStats = stats;
+    saveForgeStats(stats);
+    this.emit();
+  }
+
+  resetForgeStats(): void {
+    this.forgeStats = createEmptyForgeStats();
+    saveForgeStats(this.forgeStats);
     this.emit();
   }
 
@@ -302,17 +328,25 @@ export class GachaStore {
     return {
       config: this.config,
       historyStats: this.historyStats,
+      forgeStats: this.forgeStats,
     };
   }
 
   importData(data: unknown): void {
     if (!data || typeof data !== 'object') return;
-    const obj = data as { config?: Partial<GachaConfig>; historyStats?: PullStatsRecord };
+    const obj = data as {
+      config?: Partial<GachaConfig>;
+      historyStats?: PullStatsRecord;
+      forgeStats?: ForgeStatsRecord;
+    };
     if (obj.config && typeof obj.config === 'object') {
       this.updateConfig(obj.config);
     }
     if (obj.historyStats && typeof obj.historyStats === 'object') {
       this.setHistoryStats(obj.historyStats);
+    }
+    if (obj.forgeStats && typeof obj.forgeStats === 'object') {
+      this.setForgeStats(obj.forgeStats);
     }
   }
 }

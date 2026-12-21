@@ -8,15 +8,20 @@ import {
   computeAutoListingPrice,
   computeProfileChanges,
   computeProfileDelta,
+  createEmptyForgeStats,
   createEmptyPullStats,
   detectUndercutListings,
   evaluatePublishWarnings,
+  exportForgeStatsToCsv,
   exportMarketOrdersToCsv,
   exportPullStatsToCsv,
   getSsrKeepCount,
+  groupActiveSsrListingsByTitle,
   isUrInstanceProtected,
   makeUrProtectKey,
+  mergeForgeOutcomeIntoStats,
   mergePullIntoStats,
+  splitPublishQuantity,
   suggestListingPrice,
   summarizeMarketOrders,
   summarizePullStats,
@@ -335,5 +340,104 @@ describe('recycle & market pricing logic', () => {
     const csv = exportMarketOrdersToCsv(orders);
     expect(csv).toContain('#24154,2026-12-21 16:40,卖出,SSR,传说之龙,62,319,19778,594,19184,19184');
     expect(csv).toContain('#24126,2026-12-21 14:47,买入,SSR,氪金大佬,62,220,13640,409,13231,-13640');
+  });
+
+  it('accumulates per-tier forge history stats and exports probabilities to CSV', () => {
+    let stats = createEmptyForgeStats();
+    stats = mergeForgeOutcomeIntoStats(stats, 'n', 10, 30, [
+      { name: '常客', icon: '🏠', rarity: 'r', count: 6 },
+      { name: '反贼', icon: '🤡', rarity: 'r', count: 4 },
+    ]);
+    stats = mergeForgeOutcomeIntoStats(stats, 'n', 10, 30, [
+      { name: '常客', icon: '🏠', rarity: 'r', count: 4 },
+      { name: '反贼', icon: '🤡', rarity: 'r', count: 6 },
+    ]);
+    stats = mergeForgeOutcomeIntoStats(stats, 'sr', 2, 16, [
+      { name: '富可敌国', icon: '💰', rarity: 'ssr', count: 2 },
+    ]);
+
+    expect(stats.tiers.n.totalForges).toBe(20);
+    expect(stats.tiers.n.totalConsumed).toBe(60);
+    expect(stats.tiers.n.totalProduced).toBe(20);
+    expect(stats.tiers.n.byTitle['反贼'].count).toBe(10);
+    expect(stats.tiers.sr.byTitle['富可敌国'].count).toBe(2);
+
+    const csv = exportForgeStatsToCsv(stats);
+    expect(csv).toContain('N×3→R,R,🏠,常客,10,20,50.00%');
+    expect(csv).toContain('N×3→R,R,🤡,反贼,10,20,50.00%');
+    expect(csv).toContain('SR×8→SSR,SSR,💰,富可敌国,2,2,100.00%');
+  });
+
+  it('groups active SSR listings for update-relist and splits >1000 publish quantities', () => {
+    const listings: MyListing[] = [
+      {
+        listingId: '1',
+        returnPage: '1',
+        orderCode: '#1',
+        createdAt: '2026-12-21',
+        name: '富可敌国',
+        icon: '💰',
+        rarity: 'ssr',
+        unitPrice: 3750,
+        sold: 0,
+        total: 10,
+        remaining: 10,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '2',
+        returnPage: '1',
+        orderCode: '#2',
+        createdAt: '2026-12-21',
+        name: '富可敌国',
+        icon: '💰',
+        rarity: 'ssr',
+        unitPrice: 3800,
+        sold: 2,
+        total: 5,
+        remaining: 3,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '3',
+        returnPage: '1',
+        orderCode: '#3',
+        createdAt: '2026-12-21',
+        name: '富可敌国',
+        icon: '💰',
+        rarity: 'ssr',
+        unitPrice: 3900,
+        sold: 0,
+        total: 8,
+        remaining: 0,
+        status: '已撤回',
+        isActive: false,
+      },
+      {
+        listingId: '4',
+        returnPage: '1',
+        orderCode: '#4',
+        createdAt: '2026-12-21',
+        name: '非必要不抽奖',
+        icon: '🎲',
+        rarity: 'ur',
+        serial: '591',
+        unitPrice: 80000,
+        sold: 0,
+        total: 1,
+        remaining: 1,
+        status: '在售',
+        isActive: true,
+      },
+    ];
+    const grouped = groupActiveSsrListingsByTitle(listings);
+    expect(Object.keys(grouped)).toEqual(['富可敌国']);
+    expect(grouped['富可敌国'].totalRemaining).toBe(13);
+    expect(grouped['富可敌国'].listings).toHaveLength(2);
+
+    expect(splitPublishQuantity(1250)).toEqual([1000, 250]);
+    expect(splitPublishQuantity(0)).toEqual([]);
   });
 });

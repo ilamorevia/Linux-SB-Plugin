@@ -109,11 +109,15 @@ export interface ForgeTierPlanSummary {
 }
 
 export interface ForgeTierRunOutcome {
+  sourceRarity: ForgeSourceRarity;
   sourceCode: 'N' | 'R' | 'SR';
+  targetRarity: Rarity;
   targetCode: 'R' | 'SR' | 'SSR';
   forgeCount: number;
   consumed: number;
   messages: string[];
+  /** Exact target-rarity titles produced by this tier (from before/after profile diff) */
+  producedTitles: PulledTitleCount[];
 }
 
 export interface ForgeRunResult {
@@ -123,6 +127,18 @@ export interface ForgeRunResult {
   tiers: ForgeTierRunOutcome[];
   gainedTitles: PulledTitleCount[];
   consumedTitles: PulledTitleCount[];
+}
+
+export interface ForgeTierHistoryStats {
+  totalForges: number;
+  totalConsumed: number;
+  totalProduced: number;
+  byTitle: Record<string, PulledTitleCount>;
+}
+
+export interface ForgeStatsRecord {
+  tiers: Record<ForgeSourceRarity, ForgeTierHistoryStats>;
+  updatedAt: number;
 }
 
 export interface RecycleItem extends TitleBadgeInfo {

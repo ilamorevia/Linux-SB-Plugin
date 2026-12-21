@@ -10,6 +10,8 @@ import {
   evaluatePublishWarnings,
   exportMarketOrdersToCsv,
   getSsrKeepCount,
+  groupActiveSsrListingsByTitle,
+  splitPublishQuantity,
   summarizeMarketOrders,
 } from '../logic';
 import {
@@ -25,6 +27,16 @@ import {
   type TitleMarketSummary,
 } from '../types';
 
+interface PublishCandidate {
+  titleId: number;
+  name: string;
+  icon: string;
+  rarity: 'ssr';
+  sellable: number;
+  activeListings: MyListing[];
+  activeRemaining: number;
+}
+
 interface DraftState {
   selected: boolean;
   quantity: number;
@@ -34,31 +46,71 @@ interface DraftState {
   durationHours: number;
 }
 
+function buildPublishCandidates(
+  publishable: PublishableTitle[],
+  myListings: MyListing[],
+  includeActiveOnly: boolean,
+): PublishCandidate[] {
+  const activeByName = groupActiveSsrListingsByTitle(myListings);
+  const map = new Map<string, PublishCandidate>();
+
+  for (const item of publishable) {
+    if (item.rarity !== 'ssr') continue;
+    const active = activeByName[item.name];
+    map.set(item.name, {
+      titleId: item.titleId,
+      name: item.name,
+      icon: item.icon,
+      rarity: 'ssr',
+      sellable: item.sellable,
+      activeListings: active?.listings ?? [],
+      activeRemaining: active?.totalRemaining ?? 0,
+    });
+  }
+
+  if (includeActiveOnly) {
+    for (const active of Object.values(activeByName)) {
+      if (map.has(active.name)) continue;
+      map.set(active.name, {
+        titleId: 0,
+        name: active.name,
+        icon: active.icon,
+        rarity: 'ssr',
+        sellable: 0,
+        activeListings: active.listings,
+        activeRemaining: active.totalRemaining,
+      });
+    }
+  }
+
+  return Array.from(map.values());
+}
+
 function buildDrafts(
-  items: PublishableTitle[],
+  items: PublishCandidate[],
   ssrKeepCounts: Record<string, number>,
   summaries: Record<string, TitleMarketSummary>,
   strategy: MarketPricingStrategy,
   delta: number,
   defaultDuration: number,
-  prev?: Record<number, DraftState>,
-): Record<number, DraftState> {
-  const next: Record<number, DraftState> = {};
+  updateRelistMode: boolean,
+  prev?: Record<string, DraftState>,
+): Record<string, DraftState> {
+  const next: Record<string, DraftState> = {};
   for (const item of items) {
-    const old = prev?.[item.titleId];
-    const maxQty = Math.min(item.sellable, MARKET_MAX_QUANTITY);
+    const old = prev?.[item.name];
+    const maxBagQty = Math.min(item.sellable, MARKET_MAX_QUANTITY);
     const keep = getSsrKeepCount(ssrKeepCounts, item.name, 0);
     const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
     const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
     const autoPrice = computeAutoListingPrice(summary, strategy, delta);
 
-    const quantity = old?.manualQty
-      ? Math.max(0, Math.min(maxQty, old.quantity))
-      : defaultQty;
+    const quantity = old?.manualQty ? Math.max(0, Math.min(maxBagQty, old.quantity)) : defaultQty;
+    const effectiveQty = quantity + (updateRelistMode ? item.activeRemaining : 0);
     const unitPrice = old?.manualPrice ? old.unitPrice : autoPrice ?? old?.unitPrice ?? null;
-    const selected = Boolean(old?.selected && quantity > 0);
+    const selected = Boolean(old?.selected && effectiveQty > 0);
 
-    next[item.titleId] = {
+    next[item.name] = {
       selected,
       quantity,
       manualQty: Boolean(old?.manualQty),
@@ -76,6 +128,7 @@ export function MarketTab() {
   const [loading, setLoading] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [showHistoryListings, setShowHistoryListings] = useState(false);
+  const [updateRelistMode, setUpdateRelistMode] = useState(false);
   const [orderSideFilter, setOrderSideFilter] = useState<'all' | 'sell' | 'buy'>('all');
   const [orderQuery, setOrderQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -84,14 +137,15 @@ export function MarketTab() {
   const [scanRarity, setScanRarity] = useState<Rarity>('ssr');
 
   const initConfig = gachaStore.getConfig();
-  const [drafts, setDrafts] = useState<Record<number, DraftState>>(() =>
+  const [drafts, setDrafts] = useState<Record<string, DraftState>>(() =>
     buildDrafts(
-      gachaStore.getMarketPublishable().filter((p) => p.rarity === 'ssr'),
+      buildPublishCandidates(gachaStore.getMarketPublishable(), gachaStore.getMarketMyListings(), false),
       initConfig.ssrKeepCounts,
       gachaStore.getMarketSummaries(),
       initConfig.marketPricingStrategy,
       initConfig.marketPriceDelta,
       initConfig.marketDurationHours,
+      false,
     ),
   );
 
@@ -108,35 +162,43 @@ export function MarketTab() {
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const publishable = gachaStore.getMarketPublishable();
-  const publishableSsr = publishable.filter((p) => p.rarity === 'ssr');
   const myListings = gachaStore.getMarketMyListings();
+  const publishCandidates = buildPublishCandidates(publishable, myListings, updateRelistMode);
   const ordersState = gachaStore.getMarketOrdersState();
   const summaries = gachaStore.getMarketSummaries();
   const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
 
   // Keep auto-calculated prices & auto-calculated quantities synced whenever market summaries,
-  // pricing strategy/delta, or per-SSR keep counts change (while preserving manually edited rows).
+  // pricing strategy/delta, update-relist mode, or per-SSR keep counts change.
   const keepSignature = JSON.stringify(config.ssrKeepCounts);
-  const summarySignature = publishableSsr
+  const summarySignature = publishCandidates
     .map((p) => {
       const s = summaries[`${p.rarity}:${p.name}`] ?? summaries[p.name];
-      return `${p.titleId}:${p.sellable}:${s?.floorPrice ?? ''}:${s?.secondPrice ?? ''}`;
+      return `${p.name}:${p.sellable}:${p.activeRemaining}:${s?.floorPrice ?? ''}:${s?.secondPrice ?? ''}`;
     })
     .join('|');
 
   useEffect(() => {
     setDrafts((prev) =>
       buildDrafts(
-        publishableSsr,
+        publishCandidates,
         config.ssrKeepCounts,
         summaries,
         config.marketPricingStrategy,
         config.marketPriceDelta,
         config.marketDurationHours,
+        updateRelistMode,
         prev,
       ),
     );
-  }, [keepSignature, summarySignature, config.marketPricingStrategy, config.marketPriceDelta, config.marketDurationHours]);
+  }, [
+    keepSignature,
+    summarySignature,
+    updateRelistMode,
+    config.marketPricingStrategy,
+    config.marketPriceDelta,
+    config.marketDurationHours,
+  ]);
 
   const refreshMine = async () => {
     setLoading(true);
@@ -312,7 +374,7 @@ export function MarketTab() {
   };
 
   const scanHeldTitles = () => {
-    void scanTargets(publishableSsr, `扫描持有的 ${publishableSsr.length} 种 SSR 行情`);
+    void scanTargets(publishCandidates, `扫描持有的 ${publishCandidates.length} 种 SSR 行情`);
   };
 
   const scanByRarity = async () => {
@@ -353,19 +415,32 @@ export function MarketTab() {
     void scanTargets(targets, `检测在售排单是否被压价 (${targets.length} 种)`);
   };
 
-  const selectedPublishItems = publishableSsr
-    .filter((item) => drafts[item.titleId]?.selected)
+  const selectedPublishItems = publishCandidates
+    .filter((item) => drafts[item.name]?.selected)
     .map((item) => {
-      const draft = drafts[item.titleId];
+      const draft = drafts[item.name];
       const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
       const priceVal = draft.unitPrice ?? 0;
+      const willRelist = updateRelistMode && item.activeListings.length > 0;
+      const effectiveQty = draft.quantity + (willRelist ? item.activeRemaining : 0);
+      const effectiveSellable = item.sellable + (willRelist ? item.activeRemaining : 0);
       const warnings =
         draft.unitPrice === null
           ? [{ severity: 'error' as const, message: '请先扫描行情或手动填入单价' }]
-          : evaluatePublishWarnings(item, draft.quantity, priceVal, summary, undefined, todayRecyclePrice);
+          : evaluatePublishWarnings(
+              { name: item.name, rarity: item.rarity, sellable: Math.max(effectiveSellable, MARKET_MAX_QUANTITY) },
+              Math.min(effectiveQty, MARKET_MAX_QUANTITY),
+              priceVal,
+              summary,
+              undefined,
+              todayRecyclePrice,
+            );
+      if (effectiveQty <= 0) {
+        warnings.unshift({ severity: 'error', message: '合并上架数量须大于 0' });
+      }
       const netUnit = calcMarketNetPrice(priceVal);
-      const netTotal = netUnit * draft.quantity;
-      return { item, draft, summary, warnings, netUnit, netTotal };
+      const netTotal = netUnit * effectiveQty;
+      return { item, draft, summary, warnings, netUnit, netTotal, willRelist, effectiveQty };
     });
 
   const hasBlockingPublishError = selectedPublishItems.some((x) =>
@@ -376,38 +451,88 @@ export function MarketTab() {
   const executeBatchPublish = async () => {
     if (selectedPublishItems.length === 0 || hasBlockingPublishError) return;
     setConfirmOpen(false);
+    const modeLabel = updateRelistMode ? '更新上架 SSR' : '批量上架 SSR';
     const controller = appRuntime.beginTask(
-      `批量上架 SSR (0/${selectedPublishItems.length})`,
+      `${modeLabel} (0/${selectedPublishItems.length})`,
       selectedPublishItems.length,
     );
     try {
       let okCount = 0;
       for (let i = 0; i < selectedPublishItems.length; i++) {
         await controller.checkpoint();
-        const { item, draft } = selectedPublishItems[i];
+        const { item, draft, willRelist, effectiveQty } = selectedPublishItems[i];
         const unitPrice = draft.unitPrice!;
-        appRuntime.setTaskProgress(
-          i,
-          selectedPublishItems.length,
-          `上架 ${item.name} ×${draft.quantity} @ ${unitPrice}`,
-        );
-        const res = await gachaStore.service.publishListing(
-          {
-            titleId: item.titleId,
-            titleName: item.name,
-            quantity: draft.quantity,
-            unitPrice,
-            durationHours: draft.durationHours,
-            protectedUrKeys: config.urProtectedInstances,
-          },
-          controller,
-        );
+        let resolvedTitleId = item.titleId;
+        let finalQty = effectiveQty;
+
+        if (willRelist) {
+          for (let cIdx = 0; cIdx < item.activeListings.length; cIdx++) {
+            await controller.checkpoint();
+            const activeListing = item.activeListings[cIdx];
+            appRuntime.setTaskProgress(
+              i,
+              selectedPublishItems.length,
+              `撤回旧排单 ${item.name} (${cIdx + 1}/${item.activeListings.length})`,
+            );
+            const cancelRes = await gachaStore.service.cancelListing(
+              {
+                listingId: activeListing.listingId,
+                returnPage: activeListing.returnPage,
+                titleName: item.name,
+              },
+              controller,
+            );
+            appRuntime.log(
+              cancelRes.dryRun ? 'dryrun' : 'info',
+              '交易',
+              `更新上架-撤回「${item.name}」#${activeListing.listingId} (剩 ${activeListing.remaining} 个)：${cancelRes.message || cancelRes.tip || '已撤回'}`,
+            );
+          }
+
+          if (!settings.dryRun) {
+            const refreshed = await gachaStore.service.fetchMarketMine(controller);
+            gachaStore.setMarketMineData(refreshed.publishable, refreshed.myListings);
+            const freshMatch = refreshed.publishable.find(
+              (p) => p.rarity === 'ssr' && p.name === item.name,
+            );
+            if (!freshMatch || freshMatch.sellable <= 0) {
+              throw new Error(`撤回「${item.name}」后未找到可上架库存，已中止该项`);
+            }
+            resolvedTitleId = freshMatch.titleId;
+            finalQty = Math.min(freshMatch.sellable, effectiveQty);
+          }
+        }
+
+        const chunks = splitPublishQuantity(finalQty);
+        if (chunks.length === 0) continue;
+
+        for (let chIdx = 0; chIdx < chunks.length; chIdx++) {
+          await controller.checkpoint();
+          const chunkQty = chunks[chIdx];
+          appRuntime.setTaskProgress(
+            i,
+            selectedPublishItems.length,
+            `${willRelist ? '合并上架' : '上架'} ${item.name} ×${chunkQty} @ ${unitPrice}`,
+          );
+          const res = await gachaStore.service.publishListing(
+            {
+              titleId: resolvedTitleId,
+              titleName: item.name,
+              quantity: chunkQty,
+              unitPrice,
+              durationHours: draft.durationHours,
+              protectedUrKeys: config.urProtectedInstances,
+            },
+            controller,
+          );
+          appRuntime.log(
+            res.dryRun ? 'dryrun' : 'success',
+            '交易',
+            `${willRelist ? '更新上架' : '上架'}「${item.name}」×${chunkQty} @ ${unitPrice}：${res.message || res.tip || '成功'}`,
+          );
+        }
+
         okCount += 1;
-        appRuntime.log(
-          res.dryRun ? 'dryrun' : 'success',
-          '交易',
-          `上架「${item.name}」×${draft.quantity} @ ${unitPrice}：${res.message || res.tip || '成功'}`,
-        );
         appRuntime.setTaskProgress(i + 1, selectedPublishItems.length);
       }
 
@@ -418,7 +543,7 @@ export function MarketTab() {
       appRuntime.log(
         settings.dryRun ? 'dryrun' : 'success',
         '交易',
-        `批量上架完成，共处理 ${okCount}/${selectedPublishItems.length} 笔`,
+        `${modeLabel}完成，共处理 ${okCount}/${selectedPublishItems.length} 项`,
       );
     } catch (err) {
       if (err instanceof TaskAbortedError) {
@@ -494,19 +619,19 @@ export function MarketTab() {
   const scannedNonHeld = Object.values(summaries).filter(
     (s, idx, arr) =>
       arr.findIndex((x) => x.rarity === s.rarity && x.name === s.name) === idx &&
-      !publishableSsr.some((p) => p.name === s.name && p.rarity === s.rarity),
+      !publishCandidates.some((p) => p.name === s.name && p.rarity === s.rarity),
   );
 
-  const hasManualPriceRows = publishableSsr.some((item) => drafts[item.titleId]?.manualPrice);
+  const hasManualPriceRows = publishCandidates.some((item) => drafts[item.name]?.manualPrice);
 
   const resetAllAutoPrices = () => {
     setDrafts((prev) => {
       const next = { ...prev };
-      for (const item of publishableSsr) {
-        const old = next[item.titleId];
+      for (const item of publishCandidates) {
+        const old = next[item.name];
         if (!old) continue;
         const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
-        next[item.titleId] = {
+        next[item.name] = {
           ...old,
           manualPrice: false,
           unitPrice: computeAutoListingPrice(summary, config.marketPricingStrategy, config.marketPriceDelta),
@@ -534,7 +659,7 @@ export function MarketTab() {
               class={`lsb-seg-btn ${subView === 'publish' ? 'active' : ''}`}
               onClick={() => setSubView('publish')}
             >
-              行情与上架 ({publishableSsr.length})
+              行情与上架 ({publishCandidates.length})
             </button>
             <button
               class={`lsb-seg-btn ${subView === 'mine' ? 'active' : ''}`}
@@ -577,7 +702,7 @@ export function MarketTab() {
                   )}
                   <button
                     class="lsb-btn sm primary"
-                    disabled={taskState.running || publishableSsr.length === 0}
+                    disabled={taskState.running || publishCandidates.length === 0}
                     onClick={scanHeldTitles}
                   >
                     扫描持有的 SSR
@@ -687,6 +812,27 @@ export function MarketTab() {
                 </div>
               </div>
 
+              <label class="lsb-switch-row">
+                <div>
+                  <div style={{ fontWeight: 500 }}>更新上架（先撤回同类在售排单，合并本次一起上架）</div>
+                  <div class="lsb-muted">
+                    开启后自动纳入已在售的同类 SSR；提交时先撤回旧排单再按新单价合并上架
+                  </div>
+                </div>
+                <span class="lsb-switch blue">
+                  <input
+                    type="checkbox"
+                    checked={updateRelistMode}
+                    disabled={taskState.running}
+                    onChange={(e) => {
+                      setUpdateRelistMode((e.target as HTMLInputElement).checked);
+                      setConfirmOpen(false);
+                    }}
+                  />
+                  <span class="lsb-switch-track" />
+                </span>
+              </label>
+
               <div class="lsb-table-wrap">
                 <table class="lsb-table">
                   <thead>
@@ -694,22 +840,22 @@ export function MarketTab() {
                       <th style={{ width: '34px' }}>选</th>
                       <th>SSR 称号</th>
                       <th>近 3 档地板行情</th>
-                      <th style={{ width: '82px' }}>上架数</th>
+                      <th style={{ width: '92px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
                       <th style={{ width: '132px' }}>自动单价</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {publishableSsr.length === 0 ? (
+                    {publishCandidates.length === 0 ? (
                       <tr>
                         <td colSpan={5} class="lsb-muted">
                           暂无可上架的未锁定 SSR 称号
                         </td>
                       </tr>
                     ) : (
-                      publishableSsr.map((item) => {
+                      publishCandidates.map((item) => {
                         const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
                         const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
-                        const draft = drafts[item.titleId] ?? {
+                        const draft = drafts[item.name] ?? {
                           selected: false,
                           quantity: defaultQty,
                           manualQty: false,
@@ -718,12 +864,18 @@ export function MarketTab() {
                           durationHours: config.marketDurationHours,
                         };
                         const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+                        const willRelist = updateRelistMode && item.activeRemaining > 0;
+                        const effectiveQty = draft.quantity + (willRelist ? item.activeRemaining : 0);
                         const warnings = draft.selected
                           ? draft.unitPrice === null
                             ? [{ severity: 'error' as const, message: '请先扫盘或手填单价' }]
                             : evaluatePublishWarnings(
-                                item,
-                                draft.quantity,
+                                {
+                                  name: item.name,
+                                  rarity: item.rarity,
+                                  sellable: Math.max(item.sellable + (willRelist ? item.activeRemaining : 0), MARKET_MAX_QUANTITY),
+                                },
+                                Math.min(effectiveQty, MARKET_MAX_QUANTITY),
                                 draft.unitPrice,
                                 summary,
                                 undefined,
@@ -731,16 +883,16 @@ export function MarketTab() {
                               )
                           : [];
 
-                        const fullyReserved = draft.quantity <= 0 && !draft.manualQty;
+                        const cannotSelect = effectiveQty <= 0;
 
                         return (
-                          <tr key={item.titleId}>
+                          <tr key={item.name}>
                             <td>
                               <input
                                 type="checkbox"
                                 checked={draft.selected}
-                                disabled={taskState.running || fullyReserved}
-                                title={fullyReserved ? `已按保留数 (${keep}) 全额保留` : ''}
+                                disabled={taskState.running || cannotSelect}
+                                title={cannotSelect ? `已按保留数 (${keep}) 全额保留` : ''}
                                 onChange={(e) => {
                                   const checked = (e.target as HTMLInputElement).checked;
                                   const autoPrice = !draft.manualPrice
@@ -752,7 +904,7 @@ export function MarketTab() {
                                     : draft.unitPrice;
                                   setDrafts((prev) => ({
                                     ...prev,
-                                    [item.titleId]: { ...draft, selected: checked, unitPrice: autoPrice },
+                                    [item.name]: { ...draft, selected: checked, unitPrice: autoPrice },
                                   }));
                                 }}
                               />
@@ -764,6 +916,15 @@ export function MarketTab() {
                               <div class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
                                 可售 {item.sellable}
                                 {keep > 0 ? ` · 保留 ${keep}` : ''}
+                                {item.activeRemaining > 0 && (
+                                  <span
+                                    class={`lsb-pill ${updateRelistMode ? 'info' : 'neutral'}`}
+                                    style={{ marginLeft: '6px', padding: '0 6px', fontSize: '10.5px' }}
+                                  >
+                                    在售 {item.activeRemaining}
+                                    {item.activeListings.length > 1 ? ` (${item.activeListings.length}笔)` : ''}
+                                  </span>
+                                )}
                               </div>
                               {warnings.map((w, idx) => (
                                 <div
@@ -809,24 +970,30 @@ export function MarketTab() {
                                 min={0}
                                 max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
                                 value={draft.quantity}
-                                disabled={taskState.running}
+                                disabled={taskState.running || item.sellable <= 0}
                                 style={{ width: '64px' }}
                                 onInput={(e) => {
                                   const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
                                   const val = Number.isFinite(raw)
                                     ? Math.max(0, Math.min(Math.min(item.sellable, MARKET_MAX_QUANTITY), raw))
                                     : 0;
+                                  const nextEff = val + (willRelist ? item.activeRemaining : 0);
                                   setDrafts((prev) => ({
                                     ...prev,
-                                    [item.titleId]: {
+                                    [item.name]: {
                                       ...draft,
                                       quantity: val,
                                       manualQty: val !== defaultQty,
-                                      selected: val > 0 ? draft.selected : false,
+                                      selected: nextEff > 0 ? draft.selected : false,
                                     },
                                   }));
                                 }}
                               />
+                              {willRelist && (
+                                <div class="lsb-muted" style={{ marginTop: '3px', whiteSpace: 'nowrap' }}>
+                                  合并 <strong>{formatNumber(effectiveQty)}</strong>
+                                </div>
+                              )}
                             </td>
                             <td>
                               <div class="lsb-inline-input-group">
@@ -843,7 +1010,7 @@ export function MarketTab() {
                                     if (!rawStr) {
                                       setDrafts((prev) => ({
                                         ...prev,
-                                        [item.titleId]: { ...draft, unitPrice: null, manualPrice: true },
+                                        [item.name]: { ...draft, unitPrice: null, manualPrice: true },
                                       }));
                                       return;
                                     }
@@ -853,7 +1020,7 @@ export function MarketTab() {
                                     );
                                     setDrafts((prev) => ({
                                       ...prev,
-                                      [item.titleId]: { ...draft, unitPrice: val, manualPrice: true },
+                                      [item.name]: { ...draft, unitPrice: val, manualPrice: true },
                                     }));
                                   }}
                                 />
@@ -870,7 +1037,7 @@ export function MarketTab() {
                                       );
                                       setDrafts((prev) => ({
                                         ...prev,
-                                        [item.titleId]: {
+                                        [item.name]: {
                                           ...draft,
                                           manualPrice: false,
                                           unitPrice: autoPrice,
@@ -895,7 +1062,7 @@ export function MarketTab() {
             {confirmOpen && (
               <div class="lsb-preview-box">
                 <div class="lsb-card-title">
-                  <span>批量上架确认</span>
+                  <span>{updateRelistMode ? '更新上架确认（先撤回旧排单再合并上架）' : '批量上架确认'}</span>
                   {settings.dryRun && <span class="lsb-pill dry">模拟模式</span>}
                 </div>
                 <div class="lsb-table-wrap">
@@ -903,23 +1070,30 @@ export function MarketTab() {
                     <thead>
                       <tr>
                         <th>称号</th>
-                        <th>数量</th>
+                        <th>上架数量</th>
                         <th>单价 / 时长</th>
                         <th>税后预计</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedPublishItems.map(({ item, draft, netTotal, warnings }) => (
-                        <tr key={item.titleId}>
+                      {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => (
+                        <tr key={item.name}>
                           <td>
                             {item.icon} {item.name}
+                            {willRelist && (
+                              <div class="lsb-pill info" style={{ marginTop: '3px', whiteSpace: 'normal' }}>
+                                先撤回 {item.activeListings.length} 笔 ({item.activeRemaining} 个) + 本次 {draft.quantity} 个
+                              </div>
+                            )}
                             {warnings.map((w, i) => (
                               <div key={i} class="lsb-pill warn" style={{ marginTop: '2px', whiteSpace: 'normal' }}>
                                 {w.message}
                               </div>
                             ))}
                           </td>
-                          <td>{draft.quantity}</td>
+                          <td>
+                            <strong>{formatNumber(effectiveQty)}</strong>
+                          </td>
                           <td>
                             {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
                           </td>
@@ -931,7 +1105,9 @@ export function MarketTab() {
                 </div>
                 <div class="lsb-row">
                   <button class="lsb-btn primary" onClick={executeBatchPublish}>
-                    {settings.dryRun ? '确认模拟上架' : `确认上架 (${selectedPublishItems.length} 笔)`}
+                    {settings.dryRun
+                      ? `确认模拟${updateRelistMode ? '更新上架' : '上架'}`
+                      : `确认${updateRelistMode ? '更新上架' : '上架'} (${selectedPublishItems.length} 项)`}
                   </button>
                   <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
                     取消
@@ -1282,7 +1458,7 @@ export function MarketTab() {
               disabled={taskState.running || selectedPublishItems.length === 0 || hasBlockingPublishError}
               onClick={() => setConfirmOpen(true)}
             >
-              生成上架确认单
+              {updateRelistMode ? '生成更新上架确认单' : '生成上架确认单'}
             </button>
           </>
         ) : subView === 'mine' ? (

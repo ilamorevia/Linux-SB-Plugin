@@ -13,6 +13,8 @@ import {
   type ForgeBatchPlan,
   type ForgeMaterialItem,
   type ForgeSourceRarity,
+  type ForgeStatsRecord,
+  type ForgeTierHistoryStats,
   type ForgeTierPlanSummary,
   type MarketDepthLevel,
   type MarketListing,
@@ -41,6 +43,139 @@ export function createEmptyPullStats(): PullStatsRecord {
     byTitle: {},
     updatedAt: Date.now(),
   };
+}
+
+function createEmptyForgeTierStats(): ForgeTierHistoryStats {
+  return {
+    totalForges: 0,
+    totalConsumed: 0,
+    totalProduced: 0,
+    byTitle: {},
+  };
+}
+
+export function createEmptyForgeStats(): ForgeStatsRecord {
+  return {
+    tiers: {
+      n: createEmptyForgeTierStats(),
+      r: createEmptyForgeTierStats(),
+      sr: createEmptyForgeTierStats(),
+    },
+    updatedAt: Date.now(),
+  };
+}
+
+export function mergeForgeOutcomeIntoStats(
+  stats: ForgeStatsRecord,
+  sourceRarity: ForgeSourceRarity,
+  forgeCount: number,
+  consumed: number,
+  producedTitles: PulledTitleCount[],
+): ForgeStatsRecord {
+  const prevTier = stats.tiers[sourceRarity] ?? createEmptyForgeTierStats();
+  const nextByTitle: Record<string, PulledTitleCount> = { ...prevTier.byTitle };
+  let addedProduced = 0;
+
+  for (const item of producedTitles) {
+    if (item.count <= 0) continue;
+    addedProduced += item.count;
+    const existing = nextByTitle[item.name];
+    if (existing) {
+      nextByTitle[item.name] = { ...existing, count: existing.count + item.count };
+    } else {
+      nextByTitle[item.name] = { ...item };
+    }
+  }
+
+  return {
+    tiers: {
+      ...stats.tiers,
+      [sourceRarity]: {
+        totalForges: prevTier.totalForges + forgeCount,
+        totalConsumed: prevTier.totalConsumed + consumed,
+        totalProduced: prevTier.totalProduced + addedProduced,
+        byTitle: nextByTitle,
+      },
+    },
+    updatedAt: Date.now(),
+  };
+}
+
+export function exportForgeStatsToCsv(stats: ForgeStatsRecord): string {
+  const header = ['熔炼档位', '目标稀有度', '图标', '产出称号', '产出数量', '该档累计产出', '实测概率'];
+  const rows: string[] = [];
+  for (const tier of ['n', 'r', 'sr'] as const) {
+    const rule = FORGE_RULES[tier];
+    const tStats = stats.tiers[tier];
+    const list = Object.values(tStats.byTitle).sort((a, b) => b.count - a.count);
+    const denom = tStats.totalProduced || tStats.totalForges;
+    for (const item of list) {
+      const pct = denom > 0 ? `${((item.count / denom) * 100).toFixed(2)}%` : '0.00%';
+      rows.push(
+        [
+          `${rule.sourceCode}×${rule.cost}→${rule.targetCode}`,
+          rule.targetCode,
+          item.icon,
+          item.name,
+          item.count,
+          denom,
+          pct,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+    }
+  }
+  return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
+}
+
+export interface ActiveSsrListingSummary {
+  name: string;
+  icon: string;
+  listings: MyListing[];
+  totalRemaining: number;
+}
+
+/**
+ * Group active SSR listings by title name so "更新上架" (cancel & merge-relist)
+ * can include titles even when bag sellable count is currently 0.
+ */
+export function groupActiveSsrListingsByTitle(
+  myListings: MyListing[],
+): Record<string, ActiveSsrListingSummary> {
+  const map: Record<string, ActiveSsrListingSummary> = {};
+  for (const l of myListings) {
+    if (!l.isActive || l.rarity !== 'ssr' || l.remaining <= 0) continue;
+    const existing = map[l.name];
+    if (existing) {
+      existing.listings.push(l);
+      existing.totalRemaining += l.remaining;
+    } else {
+      map[l.name] = {
+        name: l.name,
+        icon: l.icon,
+        listings: [l],
+        totalRemaining: l.remaining,
+      };
+    }
+  }
+  return map;
+}
+
+/**
+ * Split a merged publish quantity into <= MARKET_MAX_QUANTITY (1000) chunks for safe submission.
+ */
+export function splitPublishQuantity(totalQty: number): number[] {
+  const safe = Math.max(0, Math.floor(totalQty));
+  if (safe <= 0) return [];
+  const chunks: number[] = [];
+  let left = safe;
+  while (left > 0) {
+    const take = Math.min(MARKET_MAX_QUANTITY, left);
+    chunks.push(take);
+    left -= take;
+  }
+  return chunks;
 }
 
 function sortTitleCounts(list: PulledTitleCount[]): PulledTitleCount[] {
