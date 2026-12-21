@@ -311,5 +311,6 @@ export interface GachaConfig {
   marketDurationHours: number;
   marketPricingStrategy: MarketPricingStrategy;
   marketPriceDelta: number;
+  marketUpdateRelist: boolean;
   marketMinPrices: Record<string, number>;
 }

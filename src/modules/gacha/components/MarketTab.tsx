@@ -128,7 +128,6 @@ export function MarketTab() {
   const [loading, setLoading] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [showHistoryListings, setShowHistoryListings] = useState(false);
-  const [updateRelistMode, setUpdateRelistMode] = useState(false);
   const [orderSideFilter, setOrderSideFilter] = useState<'all' | 'sell' | 'buy'>('all');
   const [orderQuery, setOrderQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -139,13 +138,17 @@ export function MarketTab() {
   const initConfig = gachaStore.getConfig();
   const [drafts, setDrafts] = useState<Record<string, DraftState>>(() =>
     buildDrafts(
-      buildPublishCandidates(gachaStore.getMarketPublishable(), gachaStore.getMarketMyListings(), false),
+      buildPublishCandidates(
+        gachaStore.getMarketPublishable(),
+        gachaStore.getMarketMyListings(),
+        initConfig.marketUpdateRelist,
+      ),
       initConfig.ssrKeepCounts,
       gachaStore.getMarketSummaries(),
       initConfig.marketPricingStrategy,
       initConfig.marketPriceDelta,
       initConfig.marketDurationHours,
-      false,
+      initConfig.marketUpdateRelist,
     ),
   );
 
@@ -159,6 +162,7 @@ export function MarketTab() {
   }, []);
 
   const config = gachaStore.getConfig();
+  const updateRelistMode = config.marketUpdateRelist;
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const publishable = gachaStore.getMarketPublishable();
@@ -825,7 +829,9 @@ export function MarketTab() {
                     checked={updateRelistMode}
                     disabled={taskState.running}
                     onChange={(e) => {
-                      setUpdateRelistMode((e.target as HTMLInputElement).checked);
+                      gachaStore.updateConfig({
+                        marketUpdateRelist: (e.target as HTMLInputElement).checked,
+                      });
                       setConfirmOpen(false);
                     }}
                   />

@@ -21,6 +21,7 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   marketDurationHours: 24,
   marketPricingStrategy: 'floor_minus',
   marketPriceDelta: 1,
+  marketUpdateRelist: false,
   marketMinPrices: {},
 };
 
@@ -42,6 +43,10 @@ export function loadGachaConfig(): GachaConfig {
     marketDurationHours: saved.marketDurationHours ?? DEFAULT_GACHA_CONFIG.marketDurationHours,
     marketPricingStrategy: saved.marketPricingStrategy ?? DEFAULT_GACHA_CONFIG.marketPricingStrategy,
     marketPriceDelta: saved.marketPriceDelta ?? DEFAULT_GACHA_CONFIG.marketPriceDelta,
+    marketUpdateRelist:
+      typeof saved.marketUpdateRelist === 'boolean'
+        ? saved.marketUpdateRelist
+        : DEFAULT_GACHA_CONFIG.marketUpdateRelist,
     marketMinPrices:
       saved.marketMinPrices && typeof saved.marketMinPrices === 'object' ? saved.marketMinPrices : {},
   };
