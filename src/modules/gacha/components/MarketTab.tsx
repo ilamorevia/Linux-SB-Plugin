@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
-import { formatNumber, TaskAbortedError } from '../../../core/utils';
+import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
 import { gachaStore } from '../context';
 import {
   calcDefaultSellQuantity,
@@ -8,7 +8,9 @@ import {
   computeAutoListingPrice,
   detectUndercutListings,
   evaluatePublishWarnings,
+  exportMarketOrdersToCsv,
   getSsrKeepCount,
+  summarizeMarketOrders,
 } from '../logic';
 import {
   MARKET_DURATION_OPTIONS,
@@ -70,9 +72,12 @@ function buildDrafts(
 
 export function MarketTab() {
   const [, setTick] = useState(0);
-  const [subView, setSubView] = useState<'publish' | 'mine'>('publish');
+  const [subView, setSubView] = useState<'publish' | 'mine' | 'orders'>('publish');
   const [loading, setLoading] = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(false);
   const [showHistoryListings, setShowHistoryListings] = useState(false);
+  const [orderSideFilter, setOrderSideFilter] = useState<'all' | 'sell' | 'buy'>('all');
+  const [orderQuery, setOrderQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const [customQuery, setCustomQuery] = useState('');
@@ -105,6 +110,7 @@ export function MarketTab() {
   const publishable = gachaStore.getMarketPublishable();
   const publishableSsr = publishable.filter((p) => p.rarity === 'ssr');
   const myListings = gachaStore.getMarketMyListings();
+  const ordersState = gachaStore.getMarketOrdersState();
   const summaries = gachaStore.getMarketSummaries();
   const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
 
@@ -168,6 +174,101 @@ export function MarketTab() {
       void refreshMine();
     }
   }, []);
+
+  const refreshOrdersFirstPage = async () => {
+    setLoadingOrders(true);
+    try {
+      const pageData = await gachaStore.service.fetchMarketOrdersPage(1);
+      gachaStore.setMarketOrdersData(
+        pageData.orders,
+        {
+          totalCount: pageData.totalCount,
+          loadedPage: pageData.currentPage,
+          totalPages: pageData.totalPages,
+        },
+        false,
+      );
+      if (pageData.balance !== null) gachaStore.setBalance(pageData.balance);
+      appRuntime.log(
+        'info',
+        '交易历史',
+        `已加载第 1/${pageData.totalPages} 页，本页 ${pageData.orders.length} 笔（共 ${pageData.totalCount} 条）`,
+      );
+    } catch (err) {
+      appRuntime.log('error', '交易历史', err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
+  const loadNextOrdersPage = async () => {
+    if (ordersState.loadedPage >= ordersState.totalPages) return;
+    const nextPage = ordersState.loadedPage + 1;
+    setLoadingOrders(true);
+    try {
+      const pageData = await gachaStore.service.fetchMarketOrdersPage(nextPage);
+      gachaStore.setMarketOrdersData(
+        pageData.orders,
+        {
+          totalCount: pageData.totalCount,
+          loadedPage: pageData.currentPage,
+          totalPages: pageData.totalPages,
+        },
+        true,
+      );
+      appRuntime.log('info', '交易历史', `已加载第 ${pageData.currentPage}/${pageData.totalPages} 页`);
+    } catch (err) {
+      appRuntime.log('error', '交易历史', err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
+  const loadAllOrdersPages = async () => {
+    const startPage = Math.max(1, ordersState.loadedPage + 1);
+    const totalPages = Math.max(1, ordersState.totalPages);
+    if (ordersState.loadedPage >= totalPages && ordersState.orders.length > 0) return;
+
+    const controller = appRuntime.beginTask(`拉取全部交易历史 (${ordersState.loadedPage}/${totalPages})`, totalPages);
+    try {
+      let latestTotal = totalPages;
+      for (let p = startPage; p <= latestTotal; p++) {
+        await controller.checkpoint();
+        appRuntime.setTaskProgress(p - 1, latestTotal, `拉取交易历史第 ${p}/${latestTotal} 页`);
+        const pageData = await gachaStore.service.fetchMarketOrdersPage(p, controller);
+        latestTotal = Math.max(latestTotal, pageData.totalPages);
+        gachaStore.setMarketOrdersData(
+          pageData.orders,
+          {
+            totalCount: pageData.totalCount,
+            loadedPage: pageData.currentPage,
+            totalPages: latestTotal,
+          },
+          p > 1,
+        );
+        appRuntime.setTaskProgress(p, latestTotal, `拉取交易历史第 ${p}/${latestTotal} 页`);
+      }
+      appRuntime.log(
+        'success',
+        '交易历史',
+        `已完成全部交易历史拉取，共 ${gachaStore.getMarketOrdersState().orders.length} 笔`,
+      );
+    } catch (err) {
+      if (err instanceof TaskAbortedError) {
+        appRuntime.log('warn', '交易历史', err.message);
+      } else {
+        appRuntime.log('error', '交易历史', err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      appRuntime.endTask(controller);
+    }
+  };
+
+  useEffect(() => {
+    if (subView === 'orders' && !gachaStore.isMarketOrdersLoaded()) {
+      void refreshOrdersFirstPage();
+    }
+  }, [subView]);
 
   const scanTargets = async (
     targets: Array<{ titleId?: number; name: string; icon: string; rarity: Rarity }>,
@@ -415,6 +516,15 @@ export function MarketTab() {
     });
   };
 
+  const filteredOrders = ordersState.orders.filter((o) => {
+    if (orderSideFilter !== 'all' && o.side !== orderSideFilter) return false;
+    const kw = orderQuery.trim();
+    if (kw && !o.name.includes(kw) && !o.orderId.includes(kw)) return false;
+    return true;
+  });
+  const ordersSummary = summarizeMarketOrders(filteredOrders);
+  const formatUnitPrice = (p: number) => (Number.isInteger(p) ? formatNumber(p) : p.toFixed(2));
+
   return (
     <div class="lsb-tab-shell">
       <div class="lsb-tab-scroll">
@@ -433,10 +543,27 @@ export function MarketTab() {
               我的排单 ({activeListings.length}笔 · {totalActiveRemaining}个
               {undercutCount > 0 ? ` · ${undercutCount}压价` : ''})
             </button>
+            <button
+              class={`lsb-seg-btn ${subView === 'orders' ? 'active' : ''}`}
+              onClick={() => setSubView('orders')}
+            >
+              交易历史
+              {ordersState.totalCount > 0 ? ` (${ordersState.totalCount})` : ''}
+            </button>
           </div>
-          <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshMine}>
-            {loading ? '刷新中...' : '刷新交易'}
-          </button>
+          {subView === 'orders' ? (
+            <button
+              class="lsb-btn sm"
+              disabled={loadingOrders || taskState.running}
+              onClick={refreshOrdersFirstPage}
+            >
+              {loadingOrders ? '刷新中...' : '刷新记录'}
+            </button>
+          ) : (
+            <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshMine}>
+              {loading ? '刷新中...' : '刷新交易'}
+            </button>
+          )}
         </div>
 
         {subView === 'publish' ? (
@@ -858,7 +985,7 @@ export function MarketTab() {
               </div>
             )}
           </>
-        ) : (
+        ) : subView === 'mine' ? (
           <div class="lsb-card">
             <div class="lsb-card-title">
               <span>我的在售排单</span>
@@ -991,6 +1118,155 @@ export function MarketTab() {
               </table>
             </div>
           </div>
+        ) : (
+          <div class="lsb-card">
+            <div class="lsb-card-title">
+              <span>交易历史流水（卖出 / 买入）</span>
+              <div class="lsb-row">
+                <button
+                  class="lsb-btn sm ghost"
+                  disabled={filteredOrders.length === 0}
+                  onClick={() =>
+                    downloadTextFile(
+                      `linux-sb-market-orders-${new Date().toISOString().slice(0, 10)}.csv`,
+                      exportMarketOrdersToCsv(filteredOrders),
+                      'text/csv;charset=utf-8',
+                    )
+                  }
+                >
+                  导出 CSV
+                </button>
+              </div>
+            </div>
+
+            <div class="lsb-stat-grid cols-3">
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">卖出净到账 ({ordersSummary.sellOrders} 笔)</div>
+                <div class="lsb-stat-val" style={{ color: 'var(--lsb-success)' }}>
+                  +{formatNumber(ordersSummary.sellNet)}
+                </div>
+                <div class="lsb-muted lsb-num">
+                  总价 {formatNumber(ordersSummary.sellGross)} · 扣税 {formatNumber(ordersSummary.sellTax)}
+                </div>
+              </div>
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">买入总支出 ({ordersSummary.buyOrders} 笔)</div>
+                <div class="lsb-stat-val" style={{ color: 'var(--lsb-danger)' }}>
+                  -{formatNumber(ordersSummary.buyTotal)}
+                </div>
+                <div class="lsb-muted lsb-num">共购入 {formatNumber(ordersSummary.buyQuantity)} 个</div>
+              </div>
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">当前汇总净收支</div>
+                <div
+                  class="lsb-stat-val"
+                  style={{
+                    color: ordersSummary.netCashflow >= 0 ? 'var(--lsb-success)' : 'var(--lsb-danger)',
+                  }}
+                >
+                  {ordersSummary.netCashflow >= 0
+                    ? `+${formatNumber(ordersSummary.netCashflow)}`
+                    : formatNumber(ordersSummary.netCashflow)}
+                </div>
+                <div class="lsb-muted lsb-num">
+                  已加载 {ordersState.orders.length} / {ordersState.totalCount || ordersState.orders.length} 条
+                </div>
+              </div>
+            </div>
+
+            <div class="lsb-row-between">
+              <div class="lsb-segmented compact">
+                <button
+                  class={`lsb-seg-btn ${orderSideFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setOrderSideFilter('all')}
+                >
+                  全部 ({ordersState.orders.length})
+                </button>
+                <button
+                  class={`lsb-seg-btn ${orderSideFilter === 'sell' ? 'active' : ''}`}
+                  onClick={() => setOrderSideFilter('sell')}
+                >
+                  卖出
+                </button>
+                <button
+                  class={`lsb-seg-btn ${orderSideFilter === 'buy' ? 'active' : ''}`}
+                  onClick={() => setOrderSideFilter('buy')}
+                >
+                  买入
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="按称号或订单号筛选..."
+                value={orderQuery}
+                style={{ width: '180px' }}
+                onInput={(e) => setOrderQuery((e.target as HTMLInputElement).value)}
+              />
+            </div>
+
+            <div class="lsb-table-wrap">
+              <table class="lsb-table">
+                <thead>
+                  <tr>
+                    <th>类型 / 订单</th>
+                    <th>称号</th>
+                    <th>数量</th>
+                    <th>单价</th>
+                    <th>总价</th>
+                    <th>扣税</th>
+                    <th>本号变动</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} class="lsb-muted">
+                        {loadingOrders ? '正在加载交易历史...' : '暂无匹配的交易记录'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredOrders.map((o) => (
+                      <tr key={`${o.orderId}:${o.side}:${o.createdAt}:${o.totalPrice}`}>
+                        <td>
+                          <div>
+                            <span class={`lsb-pill ${o.side === 'sell' ? 'live' : 'info'}`}>
+                              {o.side === 'sell' ? '卖出' : '买入'}
+                            </span>{' '}
+                            <span class="lsb-muted">#{o.orderId}</span>
+                          </div>
+                          <div class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
+                            {o.createdAt}
+                          </div>
+                        </td>
+                        <td>
+                          <span class={`lsb-rarity ${o.rarity}`}>{RARITY_LABELS[o.rarity]}</span> {o.icon} {o.name}
+                          {o.serial ? ` #${o.serial}` : ''}
+                        </td>
+                        <td>{formatNumber(o.quantity)}</td>
+                        <td>
+                          <strong>{formatUnitPrice(o.unitPrice)}</strong>
+                        </td>
+                        <td>{formatNumber(o.totalPrice)}</td>
+                        <td class="lsb-muted">{formatNumber(o.tax)}</td>
+                        <td>
+                          <strong
+                            style={{
+                              color: o.side === 'sell' ? 'var(--lsb-success)' : 'var(--lsb-danger)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {o.balanceDelta >= 0
+                              ? `+${formatNumber(o.balanceDelta)}`
+                              : formatNumber(o.balanceDelta)}
+                          </strong>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </div>
 
@@ -1009,7 +1285,7 @@ export function MarketTab() {
               生成上架确认单
             </button>
           </>
-        ) : (
+        ) : subView === 'mine' ? (
           <>
             <div class="lsb-muted lsb-num">
               当前在售 <strong>{activeListings.length}</strong> 笔 · 共{' '}
@@ -1022,6 +1298,37 @@ export function MarketTab() {
             >
               一键检测压价
             </button>
+          </>
+        ) : (
+          <>
+            <div class="lsb-muted lsb-num">
+              已加载第 <strong>{ordersState.loadedPage}</strong> / {ordersState.totalPages} 页 · 共{' '}
+              <strong>{ordersState.orders.length}</strong> / {ordersState.totalCount || ordersState.orders.length} 条
+            </div>
+            <div class="lsb-row">
+              <button
+                class="lsb-btn"
+                disabled={
+                  loadingOrders ||
+                  taskState.running ||
+                  ordersState.loadedPage >= ordersState.totalPages
+                }
+                onClick={loadNextOrdersPage}
+              >
+                加载下一页
+              </button>
+              <button
+                class="lsb-btn primary"
+                disabled={
+                  loadingOrders ||
+                  taskState.running ||
+                  (ordersState.loadedPage >= ordersState.totalPages && ordersState.orders.length > 0)
+                }
+                onClick={loadAllOrdersPages}
+              >
+                拉取全部历史
+              </button>
+            </div>
           </>
         )}
       </div>

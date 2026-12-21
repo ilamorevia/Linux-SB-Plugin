@@ -11,12 +11,14 @@ import {
   createEmptyPullStats,
   detectUndercutListings,
   evaluatePublishWarnings,
+  exportMarketOrdersToCsv,
   exportPullStatsToCsv,
   getSsrKeepCount,
   isUrInstanceProtected,
   makeUrProtectKey,
   mergePullIntoStats,
   suggestListingPrice,
+  summarizeMarketOrders,
   summarizePullStats,
   summarizeTitleMarket,
 } from '../src/modules/gacha/logic';
@@ -286,5 +288,52 @@ describe('recycle & market pricing logic', () => {
     const key720 = makeUrProtectKey('非必要不抽奖', '#720');
     expect(isUrInstanceProtected([key720], { titleName: '非必要不抽奖', serial: '720' })).toBe(true);
     expect(isUrInstanceProtected([key720], { titleName: '非必要不抽奖', serial: '062' })).toBe(false);
+  });
+
+  it('summarizes and exports market orders (sell & buy) accurately', () => {
+    const orders = [
+      {
+        orderId: '24154',
+        createdAt: '2026-12-21 16:40',
+        name: '传说之龙',
+        icon: '🐉',
+        rarity: 'ssr' as const,
+        side: 'sell' as const,
+        quantity: 62,
+        unitPrice: 319,
+        totalPrice: 19778,
+        tax: 594,
+        sellerNet: 19184,
+        balanceDelta: 19184,
+      },
+      {
+        orderId: '24126',
+        createdAt: '2026-12-21 14:47',
+        name: '氪金大佬',
+        icon: '💎',
+        rarity: 'ssr' as const,
+        side: 'buy' as const,
+        quantity: 62,
+        unitPrice: 220,
+        totalPrice: 13640,
+        tax: 409,
+        sellerNet: 13231,
+        balanceDelta: -13640,
+      },
+    ];
+    const summary = summarizeMarketOrders(orders);
+    expect(summary).toMatchObject({
+      totalOrders: 2,
+      sellOrders: 1,
+      buyOrders: 1,
+      sellGross: 19778,
+      sellTax: 594,
+      sellNet: 19184,
+      buyTotal: 13640,
+      netCashflow: 5544,
+    });
+    const csv = exportMarketOrdersToCsv(orders);
+    expect(csv).toContain('#24154,2026-12-21 16:40,卖出,SSR,传说之龙,62,319,19778,594,19184,19184');
+    expect(csv).toContain('#24126,2026-12-21 14:47,买入,SSR,氪金大佬,62,220,13640,409,13231,-13640');
   });
 });

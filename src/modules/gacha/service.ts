@@ -6,6 +6,7 @@ import {
   parseForgeCenterPage,
   parseGachaCatalog,
   parseMarketMinePage,
+  parseMarketOrdersPage,
   parseMarketPage,
   parsePointsBalance,
   parseProfilePage,
@@ -18,6 +19,7 @@ import {
   type ForgeMaterialItem,
   type MarketListing,
   type MarketMineData,
+  type MarketOrdersPageData,
   type MarketPageData,
   type ProfileTitleItem,
   type PulledTitleCount,
@@ -100,6 +102,12 @@ export class GachaService {
       ...first,
       myListings: allListings,
     };
+  }
+
+  async fetchMarketOrdersPage(page = 1, controller?: TaskController): Promise<MarketOrdersPageData> {
+    const path = page > 1 ? `/gacha_market_orders?p=${page}` : '/gacha_market_orders';
+    const { doc } = await this.client.getHtml(path, { controller });
+    return parseMarketOrdersPage(doc);
   }
 
   async fetchMarketPage(

@@ -3,6 +3,7 @@ import {
   parseForgeCenterPage,
   parseGachaCatalog,
   parseMarketMinePage,
+  parseMarketOrdersPage,
   parseMarketPage,
   parsePointsBalance,
   parseProfilePage,
@@ -345,6 +346,79 @@ describe('gacha HTML parsers (verified against linux.sb DOM)', () => {
       status: '已撤回',
       isActive: false,
       remaining: 0,
+    });
+  });
+
+  it('parses /gacha_market_orders sell and buy orders with derived unit price, total, tax, and pagination', () => {
+    const doc = makeDoc(`
+      <span class="gacha-center-stat">积分 61,442</span>
+      <div><h2>交易流水</h2><span>共 400 条 · 交易双方匿名</span></div>
+      <div class="gacha-market-list">
+        <div class="gacha-market-row">
+          <div>
+            <span class="gacha-title-badge gacha-title-ssr">
+              <span class="gacha-title-icon">🐉</span>
+              <span class="gacha-title-name">传说之龙</span>
+              <span class="gacha-title-rarity">SSR</span>
+            </span>
+            <small>订单 #24154 · 2026-12-21 16:40</small>
+          </div>
+          <div>
+            卖出 62 个
+            <small>实付 19778 · 扣税 594 · 卖家到账 19184 积分</small>
+          </div>
+          <strong class="gacha-market-income">+19,184 积分</strong>
+        </div>
+        <div class="gacha-market-row">
+          <div>
+            <span class="gacha-title-badge gacha-title-ssr">
+              <span class="gacha-title-icon">💎</span>
+              <span class="gacha-title-name">氪金大佬</span>
+              <span class="gacha-title-rarity">SSR</span>
+            </span>
+            <small>订单 #24126 · 2026-12-21 14:47</small>
+          </div>
+          <div>
+            买入 62 个
+            <small>实付 13640 · 扣税 409 · 卖家到账 13231 积分</small>
+          </div>
+          <strong class="gacha-market-cost">-13,640 积分</strong>
+        </div>
+      </div>
+      <ul>
+        <li class="active"><a href="/gacha_market_orders?p=1">1</a></li>
+        <li><a href="/gacha_market_orders?p=14">14</a></li>
+      </ul>
+    `);
+    const parsed = parseMarketOrdersPage(doc);
+    expect(parsed.balance).toBe(61442);
+    expect(parsed.totalCount).toBe(400);
+    expect(parsed.currentPage).toBe(1);
+    expect(parsed.totalPages).toBe(14);
+    expect(parsed.orders).toHaveLength(2);
+    expect(parsed.orders[0]).toMatchObject({
+      orderId: '24154',
+      createdAt: '2026-12-21 16:40',
+      name: '传说之龙',
+      rarity: 'ssr',
+      side: 'sell',
+      quantity: 62,
+      unitPrice: 319,
+      totalPrice: 19778,
+      tax: 594,
+      sellerNet: 19184,
+      balanceDelta: 19184,
+    });
+    expect(parsed.orders[1]).toMatchObject({
+      orderId: '24126',
+      name: '氪金大佬',
+      side: 'buy',
+      quantity: 62,
+      unitPrice: 220,
+      totalPrice: 13640,
+      tax: 409,
+      sellerNet: 13231,
+      balanceDelta: -13640,
     });
   });
 

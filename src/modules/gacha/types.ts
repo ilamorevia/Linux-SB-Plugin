@@ -223,6 +223,28 @@ export interface MarketMineData {
   totalPages: number;
 }
 
+export type MarketOrderSide = 'sell' | 'buy';
+
+export interface MarketOrderRecord extends TitleBadgeInfo {
+  orderId: string;
+  createdAt: string;
+  side: MarketOrderSide;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  tax: number;
+  sellerNet: number;
+  balanceDelta: number;
+}
+
+export interface MarketOrdersPageData {
+  balance: number | null;
+  totalCount: number;
+  currentPage: number;
+  totalPages: number;
+  orders: MarketOrderRecord[];
+}
+
 export type MarketPricingStrategy = 'manual' | 'floor_minus' | 'floor_match' | 'second_minus';
 
 export interface PublishDraftItem {

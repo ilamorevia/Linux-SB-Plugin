@@ -3,6 +3,9 @@ import type {
   ForgeSourceRarity,
   MarketListing,
   MarketMineData,
+  MarketOrderRecord,
+  MarketOrderSide,
+  MarketOrdersPageData,
   MarketPageData,
   MyListing,
   ProfileTitleItem,
@@ -487,6 +490,97 @@ export function parseMarketMinePage(doc: Document): MarketMineData {
     totalListingsCount: totalListingsCount || myListings.length,
     currentPage,
     totalPages,
+  };
+}
+
+export function parseMarketOrdersPage(doc: Document): MarketOrdersPageData {
+  const balance = parsePointsBalance(doc);
+
+  let totalCount = 0;
+  const headerContainers = Array.from(doc.querySelectorAll('.gacha-section-head, .gacha-market-head, h2'));
+  for (const el of headerContainers) {
+    const parentText = el.parentElement?.textContent ?? el.textContent ?? '';
+    const m = parentText.match(/共\s*([\d,]+)\s*条/);
+    if (m) {
+      totalCount = parseIntSafe(m[1], 0);
+      break;
+    }
+  }
+
+  let currentPage = 1;
+  let totalPages = 1;
+  const activePageEl = doc.querySelector('ul li.active a, .pagination li.active a');
+  if (activePageEl) {
+    currentPage = Math.max(1, parseIntSafe(activePageEl.textContent, 1));
+  }
+  const pageLinks = Array.from(
+    doc.querySelectorAll<HTMLAnchorElement>('a[href*="/gacha_market_orders"][href*="p="]'),
+  );
+  for (const a of pageLinks) {
+    const href = a.getAttribute('href') ?? '';
+    const m = href.match(/[?&]p=(\d+)/);
+    if (m) {
+      const p = Number.parseInt(m[1], 10);
+      if (p > totalPages) totalPages = p;
+    }
+  }
+  if (totalCount > 0 && totalPages === 1) {
+    totalPages = Math.max(1, Math.ceil(totalCount / 30));
+  }
+
+  const orders: MarketOrderRecord[] = [];
+  const rows = doc.querySelectorAll('.gacha-market-row');
+  for (const row of Array.from(rows)) {
+    const badge = parseTitleBadge(row.querySelector('.gacha-title-badge'));
+    if (!badge) continue;
+
+    const firstSmall = row.querySelector('div:first-child small')?.textContent?.trim() ?? '';
+    const orderIdMatch = firstSmall.match(/#\s*(\d+)/);
+    const orderId = orderIdMatch ? orderIdMatch[1] : '';
+    const timeParts = firstSmall.split('·').map((s) => s.trim());
+    const createdAt = timeParts.length > 1 ? timeParts[timeParts.length - 1] : '';
+
+    const rowText = row.textContent ?? '';
+    const strongEl = row.querySelector('strong');
+    const isBuy =
+      strongEl?.classList.contains('gacha-market-cost') ||
+      /买入\s*[\d,]+/.test(rowText) ||
+      (strongEl?.textContent?.trim().startsWith('-') ?? false);
+    const side: MarketOrderSide = isBuy ? 'buy' : 'sell';
+
+    const qtyMatch = rowText.match(/(?:卖出|买入)\s*([\d,]+)\s*个/);
+    const quantity = Math.max(1, parseIntSafe(qtyMatch?.[1], 1));
+
+    const totalMatch = rowText.match(/实付\s*([\d,]+)/);
+    const taxMatch = rowText.match(/扣税\s*([\d,]+)/);
+    const netMatch = rowText.match(/卖家到账\s*([\d,]+)/);
+
+    const totalPrice = parseIntSafe(totalMatch?.[1], 0);
+    const tax = parseIntSafe(taxMatch?.[1], 0);
+    const sellerNet = netMatch ? parseIntSafe(netMatch[1], 0) : Math.max(0, totalPrice - tax);
+    const unitPrice = quantity > 0 ? Number((totalPrice / quantity).toFixed(2)) : 0;
+    const balanceDelta = side === 'sell' ? sellerNet : -totalPrice;
+
+    orders.push({
+      ...badge,
+      orderId,
+      createdAt,
+      side,
+      quantity,
+      unitPrice,
+      totalPrice,
+      tax,
+      sellerNet,
+      balanceDelta,
+    });
+  }
+
+  return {
+    balance,
+    totalCount: totalCount || orders.length,
+    currentPage,
+    totalPages,
+    orders,
   };
 }
 

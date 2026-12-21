@@ -8,6 +8,7 @@ import type {
   ForgeRunResult,
   ForgeSourceRarity,
   GachaConfig,
+  MarketOrderRecord,
   MyListing,
   ProfileTitleItem,
   PublishableTitle,
@@ -41,6 +42,12 @@ export class GachaStore {
   private marketMineLoaded = false;
   private marketPublishable: PublishableTitle[] = [];
   private marketMyListings: MyListing[] = [];
+
+  private marketOrdersLoaded = false;
+  private marketOrders: MarketOrderRecord[] = [];
+  private marketOrdersTotalCount = 0;
+  private marketOrdersLoadedPage = 0;
+  private marketOrdersTotalPages = 1;
 
   private profileLoaded = false;
   private profileItems: ProfileTitleItem[] = [];
@@ -224,6 +231,51 @@ export class GachaStore {
     this.marketMineLoaded = true;
     this.marketPublishable = publishable;
     this.marketMyListings = myListings;
+    this.emit();
+  }
+
+  // Market orders cache (交易历史)
+  isMarketOrdersLoaded(): boolean {
+    return this.marketOrdersLoaded;
+  }
+
+  getMarketOrdersState(): {
+    orders: MarketOrderRecord[];
+    totalCount: number;
+    loadedPage: number;
+    totalPages: number;
+  } {
+    return {
+      orders: this.marketOrders,
+      totalCount: this.marketOrdersTotalCount,
+      loadedPage: this.marketOrdersLoadedPage,
+      totalPages: this.marketOrdersTotalPages,
+    };
+  }
+
+  setMarketOrdersData(
+    orders: MarketOrderRecord[],
+    meta: { totalCount: number; loadedPage: number; totalPages: number },
+    append = false,
+  ): void {
+    this.marketOrdersLoaded = true;
+    if (append) {
+      const seen = new Set(this.marketOrders.map((o) => `${o.orderId}:${o.side}:${o.createdAt}:${o.totalPrice}`));
+      const merged = [...this.marketOrders];
+      for (const o of orders) {
+        const key = `${o.orderId}:${o.side}:${o.createdAt}:${o.totalPrice}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(o);
+        }
+      }
+      this.marketOrders = merged;
+    } else {
+      this.marketOrders = orders;
+    }
+    this.marketOrdersTotalCount = meta.totalCount;
+    this.marketOrdersLoadedPage = meta.loadedPage;
+    this.marketOrdersTotalPages = meta.totalPages;
     this.emit();
   }
 

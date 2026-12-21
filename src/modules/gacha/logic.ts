@@ -16,6 +16,7 @@ import {
   type ForgeTierPlanSummary,
   type MarketDepthLevel,
   type MarketListing,
+  type MarketOrderRecord,
   type MarketPricingStrategy,
   type MyListing,
   type MyListingWithCheck,
@@ -620,4 +621,81 @@ export function detectUndercutListings(
       undercutDiff,
     };
   });
+}
+
+export interface MarketOrdersSummary {
+  totalOrders: number;
+  sellOrders: number;
+  buyOrders: number;
+  sellQuantity: number;
+  buyQuantity: number;
+  sellGross: number;
+  sellTax: number;
+  sellNet: number;
+  buyTotal: number;
+  buyTax: number;
+  netCashflow: number;
+}
+
+export function summarizeMarketOrders(orders: MarketOrderRecord[]): MarketOrdersSummary {
+  let sellOrders = 0;
+  let buyOrders = 0;
+  let sellQuantity = 0;
+  let buyQuantity = 0;
+  let sellGross = 0;
+  let sellTax = 0;
+  let sellNet = 0;
+  let buyTotal = 0;
+  let buyTax = 0;
+
+  for (const o of orders) {
+    if (o.side === 'sell') {
+      sellOrders += 1;
+      sellQuantity += o.quantity;
+      sellGross += o.totalPrice;
+      sellTax += o.tax;
+      sellNet += o.sellerNet;
+    } else {
+      buyOrders += 1;
+      buyQuantity += o.quantity;
+      buyTotal += o.totalPrice;
+      buyTax += o.tax;
+    }
+  }
+
+  return {
+    totalOrders: orders.length,
+    sellOrders,
+    buyOrders,
+    sellQuantity,
+    buyQuantity,
+    sellGross,
+    sellTax,
+    sellNet,
+    buyTotal,
+    buyTax,
+    netCashflow: sellNet - buyTotal,
+  };
+}
+
+export function exportMarketOrdersToCsv(orders: MarketOrderRecord[]): string {
+  const header = ['订单号', '时间', '类型', '稀有度', '称号', '数量', '单价', '总价(实付)', '扣税', '卖家到账', '本账号净变动'];
+  const rows = orders.map((o) =>
+    [
+      o.orderId ? `#${o.orderId}` : '',
+      o.createdAt,
+      o.side === 'sell' ? '卖出' : '买入',
+      RARITY_LABELS[o.rarity],
+      o.serial ? `${o.name} #${o.serial}` : o.name,
+      o.quantity,
+      o.unitPrice,
+      o.totalPrice,
+      o.tax,
+      o.sellerNet,
+      o.balanceDelta,
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
 }
