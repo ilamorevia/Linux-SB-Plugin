@@ -1,0 +1,623 @@
+import { escapeCsvCell } from '../../core/utils';
+import {
+  FORGE_RULES,
+  MARKET_MAX_PRICE,
+  MARKET_MAX_QUANTITY,
+  MARKET_TAX_RATE,
+  MAX_FORGE_PER_SUBMIT,
+  N_CARDS_PER_HIT,
+  PULL_100_COUNT,
+  RARITY_LABELS,
+  RARITY_ORDER,
+  type ForgeBatchAllocation,
+  type ForgeBatchPlan,
+  type ForgeMaterialItem,
+  type ForgeSourceRarity,
+  type ForgeTierPlanSummary,
+  type MarketDepthLevel,
+  type MarketListing,
+  type MarketPricingStrategy,
+  type MyListing,
+  type MyListingWithCheck,
+  type ProfileTitleItem,
+  type PublishableTitle,
+  type PublishValidationWarning,
+  type PulledTitleCount,
+  type PullStatsRecord,
+  type Rarity,
+  type RecycleItem,
+  type RecyclePlan,
+  type RecyclePlannedRow,
+  type TitleMarketSummary,
+} from './types';
+
+export function createEmptyPullStats(): PullStatsRecord {
+  return {
+    totalPulls: 0,
+    totalBatches: 0,
+    totalSpent: 0,
+    byRarity: { ur: 0, ssr: 0, sr: 0, r: 0, n: 0 },
+    byTitle: {},
+    updatedAt: Date.now(),
+  };
+}
+
+function sortTitleCounts(list: PulledTitleCount[]): PulledTitleCount[] {
+  return list.sort((a, b) => {
+    const ra = RARITY_ORDER.indexOf(a.rarity);
+    const rb = RARITY_ORDER.indexOf(b.rarity);
+    if (ra !== rb) return ra - rb;
+    return b.count - a.count;
+  });
+}
+
+/**
+ * Compute both gained and consumed titles by comparing /gacha_profile before and after an operation.
+ */
+export function computeProfileChanges(
+  before: ProfileTitleItem[],
+  after: ProfileTitleItem[],
+): { gained: PulledTitleCount[]; consumed: PulledTitleCount[] } {
+  const beforeMap = new Map<string, ProfileTitleItem>();
+  for (const item of before) {
+    const key = `${item.rarity}:${item.name}`;
+    const existing = beforeMap.get(key);
+    if (existing) {
+      existing.count += item.count;
+    } else {
+      beforeMap.set(key, { ...item });
+    }
+  }
+
+  const afterMap = new Map<string, ProfileTitleItem>();
+  for (const item of after) {
+    const key = `${item.rarity}:${item.name}`;
+    const existing = afterMap.get(key);
+    if (existing) {
+      existing.count += item.count;
+    } else {
+      afterMap.set(key, { ...item });
+    }
+  }
+
+  const allKeys = new Set([...beforeMap.keys(), ...afterMap.keys()]);
+  const gained: PulledTitleCount[] = [];
+  const consumed: PulledTitleCount[] = [];
+
+  for (const key of allKeys) {
+    const b = beforeMap.get(key);
+    const a = afterMap.get(key);
+    const diff = (a?.count ?? 0) - (b?.count ?? 0);
+    const meta = a ?? b!;
+    if (diff > 0) {
+      gained.push({
+        name: meta.name,
+        icon: meta.icon,
+        rarity: meta.rarity,
+        serial: meta.serial,
+        count: diff,
+      });
+    } else if (diff < 0) {
+      consumed.push({
+        name: meta.name,
+        icon: meta.icon,
+        rarity: meta.rarity,
+        serial: meta.serial,
+        count: Math.abs(diff),
+      });
+    }
+  }
+
+  return {
+    gained: sortTitleCounts(gained),
+    consumed: sortTitleCounts(consumed),
+  };
+}
+
+/**
+ * Compute newly gained titles by comparing /gacha_profile before and after pulls.
+ * Used as a bulletproof fallback/verification for 100-pull tracking.
+ */
+export function computeProfileDelta(before: ProfileTitleItem[], after: ProfileTitleItem[]): PulledTitleCount[] {
+  return computeProfileChanges(before, after).gained;
+}
+
+export function getCardsPerHit(rarity: Rarity): number {
+  return rarity === 'n' ? N_CARDS_PER_HIT : 1;
+}
+
+export function calcHitsFromCards(rarity: Rarity, cardCount: number): number {
+  if (!Number.isFinite(cardCount) || cardCount <= 0) return 0;
+  const perHit = getCardsPerHit(rarity);
+  return cardCount / perHit;
+}
+
+export interface PullStatsDerived {
+  totalBatches: number;
+  totalPulls: number;
+  totalCards: number;
+  totalHits: number;
+  byRarityCards: Record<Rarity, number>;
+  byRarityHits: Record<Rarity, number>;
+}
+
+/**
+ * Derive accurate pull/hit/card counts from PullStatsRecord (also self-heals legacy saved records
+ * where totalPulls stored total card count instead of batches * 100).
+ */
+export function summarizePullStats(stats: PullStatsRecord): PullStatsDerived {
+  const byRarityCards: Record<Rarity, number> = {
+    ur: stats.byRarity.ur ?? 0,
+    ssr: stats.byRarity.ssr ?? 0,
+    sr: stats.byRarity.sr ?? 0,
+    r: stats.byRarity.r ?? 0,
+    n: stats.byRarity.n ?? 0,
+  };
+  const byRarityHits: Record<Rarity, number> = {
+    ur: calcHitsFromCards('ur', byRarityCards.ur),
+    ssr: calcHitsFromCards('ssr', byRarityCards.ssr),
+    sr: calcHitsFromCards('sr', byRarityCards.sr),
+    r: calcHitsFromCards('r', byRarityCards.r),
+    n: calcHitsFromCards('n', byRarityCards.n),
+  };
+
+  const totalCards = RARITY_ORDER.reduce((s, r) => s + byRarityCards[r], 0);
+  const totalHits = RARITY_ORDER.reduce((s, r) => s + byRarityHits[r], 0);
+  const totalPulls =
+    stats.totalBatches > 0 ? stats.totalBatches * PULL_100_COUNT : stats.totalPulls;
+
+  return {
+    totalBatches: stats.totalBatches,
+    totalPulls,
+    totalCards,
+    totalHits,
+    byRarityCards,
+    byRarityHits,
+  };
+}
+
+export function mergePullIntoStats(
+  stats: PullStatsRecord,
+  items: PulledTitleCount[],
+  batchCount: number,
+  spent: number,
+  expectedPulls?: number,
+): PullStatsRecord {
+  const totalBatches = stats.totalBatches + batchCount;
+  const next: PullStatsRecord = {
+    totalPulls:
+      totalBatches > 0
+        ? totalBatches * PULL_100_COUNT
+        : stats.totalPulls + (expectedPulls ?? batchCount * PULL_100_COUNT),
+    totalBatches,
+    totalSpent: stats.totalSpent + spent,
+    byRarity: { ...stats.byRarity },
+    byTitle: { ...stats.byTitle },
+    updatedAt: Date.now(),
+  };
+
+  for (const item of items) {
+    if (item.count <= 0) continue;
+    next.byRarity[item.rarity] = (next.byRarity[item.rarity] ?? 0) + item.count;
+    const key = `${item.rarity}:${item.name}`;
+    const existing = next.byTitle[key];
+    if (existing) {
+      next.byTitle[key] = { ...existing, count: existing.count + item.count };
+    } else {
+      next.byTitle[key] = { ...item };
+    }
+  }
+  return next;
+}
+
+export function exportPullStatsToCsv(stats: PullStatsRecord): string {
+  const derived = summarizePullStats(stats);
+  const header = ['稀有度', '图标', '称号名称', '出货次数', '获得张数', '占出货比例', '占总抽数比例'];
+  const rows = Object.values(stats.byTitle)
+    .sort((a, b) => {
+      const ra = RARITY_ORDER.indexOf(a.rarity);
+      const rb = RARITY_ORDER.indexOf(b.rarity);
+      if (ra !== rb) return ra - rb;
+      return b.count - a.count;
+    })
+    .map((item) => {
+      const hits = calcHitsFromCards(item.rarity, item.count);
+      const hitPct = derived.totalHits > 0 ? `${((hits / derived.totalHits) * 100).toFixed(2)}%` : '0.00%';
+      const pullPct = derived.totalPulls > 0 ? `${((hits / derived.totalPulls) * 100).toFixed(2)}%` : '0.00%';
+      return [RARITY_LABELS[item.rarity], item.icon, item.name, hits, item.count, hitPct, pullPct]
+        .map(escapeCsvCell)
+        .join(',');
+    });
+  return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
+}
+
+/**
+ * Build deterministic forge batches for a single source rarity (N, R, or SR).
+ * Automatically skips excluded title names, respects keepCount & available cap,
+ * and chunks into batches of <= MAX_FORGE_PER_SUBMIT (1000).
+ */
+export function buildForgeTierPlan(
+  allItems: ForgeMaterialItem[],
+  sourceRarity: ForgeSourceRarity,
+  excludedTitleNames: Iterable<string>,
+  keepCount: number,
+  sourceRarityValue?: string,
+): ForgeTierPlanSummary {
+  const rule = FORGE_RULES[sourceRarity];
+  const resolvedSourceValue = sourceRarityValue?.trim() || sourceRarity;
+  const excludedSet = new Set(excludedTitleNames);
+  const safeKeep = Math.max(0, Math.floor(keepCount));
+
+  const tierItems = allItems.filter((item) => item.rarity === sourceRarity);
+  const skippedExcluded: string[] = [];
+
+  interface PoolEntry {
+    item: ForgeMaterialItem;
+    remaining: number;
+  }
+
+  const pool: PoolEntry[] = [];
+  for (const item of tierItems) {
+    if (excludedSet.has(item.name)) {
+      skippedExcluded.push(item.name);
+      continue;
+    }
+    const maxAllowedByKeep = Math.max(0, item.owned - safeKeep);
+    const usable = Math.max(0, Math.min(item.available, maxAllowedByKeep));
+    if (usable > 0) {
+      pool.push({ item, remaining: usable });
+    }
+  }
+
+  const totalUsable = pool.reduce((sum, p) => sum + p.remaining, 0);
+  const totalForges = Math.floor(totalUsable / rule.cost);
+  const totalConsumed = totalForges * rule.cost;
+
+  if (totalForges <= 0) {
+    return {
+      sourceRarity,
+      rule,
+      totalUsable,
+      totalForges: 0,
+      totalConsumed: 0,
+      skippedExcluded,
+      batches: [],
+    };
+  }
+
+  const batchCounts: number[] = [];
+  let left = totalForges;
+  while (left > 0) {
+    const chunk = Math.min(MAX_FORGE_PER_SUBMIT, left);
+    batchCounts.push(chunk);
+    left -= chunk;
+  }
+
+  const batches: ForgeBatchPlan[] = [];
+  for (let i = 0; i < batchCounts.length; i++) {
+    const forgeCount = batchCounts[i];
+    let needed = forgeCount * rule.cost;
+    const allocations: ForgeBatchAllocation[] = [];
+
+    for (const entry of pool) {
+      if (needed <= 0) break;
+      if (entry.remaining <= 0) continue;
+      const take = Math.min(entry.remaining, needed);
+      allocations.push({
+        titleId: entry.item.titleId,
+        checkboxValue: entry.item.checkboxValue || String(entry.item.titleId),
+        name: entry.item.name,
+        icon: entry.item.icon,
+        qty: take,
+        availableBefore: entry.item.available,
+        ownedBefore: entry.item.owned,
+      });
+      entry.remaining -= take;
+      needed -= take;
+    }
+
+    batches.push({
+      sourceRarity,
+      sourceCode: rule.sourceCode,
+      sourceRarityValue: resolvedSourceValue,
+      targetRarity: rule.targetRarity,
+      targetCode: rule.targetCode,
+      costPerForge: rule.cost,
+      forgeCount,
+      totalConsumed: forgeCount * rule.cost,
+      batchIndex: i + 1,
+      totalBatches: batchCounts.length,
+      allocations,
+    });
+  }
+
+  return {
+    sourceRarity,
+    rule,
+    totalUsable,
+    totalForges,
+    totalConsumed,
+    skippedExcluded,
+    batches,
+  };
+}
+
+/**
+ * Conservative after-tax net proceeds for a single item at unitPrice (3% tax rounded up).
+ */
+export function calcMarketNetPrice(unitPrice: number): number {
+  if (!Number.isFinite(unitPrice) || unitPrice <= 0) return 0;
+  const tax = Math.ceil(unitPrice * MARKET_TAX_RATE);
+  return Math.max(0, unitPrice - tax);
+}
+
+/**
+ * Minimum listing price whose after-tax net proceeds >= targetNet (e.g. today's SSR recycle price).
+ */
+export function calcBreakEvenMarketPrice(targetNet: number): number {
+  if (!Number.isFinite(targetNet) || targetNet <= 0) return 1;
+  let price = Math.ceil(targetNet / (1 - MARKET_TAX_RATE));
+  while (calcMarketNetPrice(price) < targetNet) {
+    price += 1;
+  }
+  return price;
+}
+
+export function makeUrProtectKey(titleName: string, serial: string): string {
+  return `${titleName}#${serial.replace(/^#/, '')}`;
+}
+
+export function isUrInstanceProtected(
+  protectedKeys: Iterable<string>,
+  target: { titleName?: string; serial?: string; instanceId?: string },
+): boolean {
+  const set = new Set(protectedKeys);
+  if (target.instanceId && set.has(target.instanceId)) return true;
+  if (target.titleName && target.serial && set.has(makeUrProtectKey(target.titleName, target.serial))) {
+    return true;
+  }
+  return false;
+}
+
+export function getSsrKeepCount(
+  ssrKeepCounts: Record<string, number> | undefined,
+  titleName: string,
+  fallbackKeep = 0,
+): number {
+  const specific = ssrKeepCounts?.[titleName];
+  if (typeof specific === 'number' && Number.isFinite(specific) && specific >= 0) {
+    return Math.floor(specific);
+  }
+  return Math.max(0, Math.floor(fallbackKeep));
+}
+
+export function calcDefaultSellQuantity(sellable: number, keepCount: number): number {
+  const safeKeep = Math.max(0, Math.floor(keepCount));
+  return Math.max(0, Math.min(MARKET_MAX_QUANTITY, sellable - safeKeep));
+}
+
+export function buildRecyclePlan(
+  items: RecycleItem[],
+  todayPrice: number,
+  selectedNames: Iterable<string>,
+  keepCount: number,
+  qtyOverrides: Record<number, number>,
+  minPriceThreshold: number,
+  marketSummaries?: Record<string, TitleMarketSummary>,
+  perTitleKeepCounts?: Record<string, number>,
+): RecyclePlan {
+  const selectedSet = new Set(selectedNames);
+  const rows: RecyclePlannedRow[] = [];
+
+  for (const item of items) {
+    if (!selectedSet.has(item.name)) continue;
+    const effectiveKeep = getSsrKeepCount(perTitleKeepCounts, item.name, keepCount);
+    const defaultQty = Math.max(0, Math.min(item.available, item.owned - effectiveKeep));
+    const rawOverride = qtyOverrides[item.titleId];
+    const qty =
+      typeof rawOverride === 'number' && Number.isFinite(rawOverride)
+        ? Math.max(0, Math.min(item.available, Math.floor(rawOverride)))
+        : defaultQty;
+    if (qty <= 0) continue;
+
+    const summary = marketSummaries?.[item.name];
+    const marketFloorPrice = summary?.floorPrice ?? null;
+    const marketNetFloorPrice = summary?.netFloorPrice ?? null;
+    const marketBetterBy =
+      marketNetFloorPrice !== null && todayPrice > 0 ? marketNetFloorPrice - todayPrice : null;
+
+    rows.push({
+      item,
+      qty,
+      reward: qty * todayPrice,
+      marketFloorPrice,
+      marketNetFloorPrice,
+      marketBetterBy,
+    });
+  }
+
+  const totalQty = rows.reduce((s, r) => s + r.qty, 0);
+  const totalReward = rows.reduce((s, r) => s + r.reward, 0);
+  const belowMinPriceThreshold = minPriceThreshold > 0 && todayPrice > 0 && todayPrice < minPriceThreshold;
+  const hasMarketBetterWarning = rows.some((r) => r.marketBetterBy !== null && r.marketBetterBy > 0);
+
+  return {
+    todayPrice,
+    rows,
+    totalQty,
+    totalReward,
+    belowMinPriceThreshold,
+    hasMarketBetterWarning,
+  };
+}
+
+export function summarizeTitleMarket(
+  title: { titleId?: number; name: string; icon: string; rarity: Rarity },
+  rawListings: MarketListing[],
+  todayRecyclePrice?: number | null,
+  maxDepthLevels = 3,
+): TitleMarketSummary {
+  // Exact title + rarity match AND exclude own listings
+  const matched = rawListings
+    .filter((l) => !l.isOwn && l.name === title.name && l.rarity === title.rarity && l.unitPrice > 0 && l.remaining > 0)
+    .sort((a, b) => a.unitPrice - b.unitPrice);
+
+  const levelMap = new Map<number, MarketDepthLevel>();
+  let totalRemaining = 0;
+  for (const l of matched) {
+    totalRemaining += l.remaining;
+    const existing = levelMap.get(l.unitPrice);
+    if (existing) {
+      existing.totalRemaining += l.remaining;
+      existing.listingCount += 1;
+    } else {
+      levelMap.set(l.unitPrice, {
+        unitPrice: l.unitPrice,
+        totalRemaining: l.remaining,
+        listingCount: 1,
+      });
+    }
+  }
+
+  const allLevels = Array.from(levelMap.values()).sort((a, b) => a.unitPrice - b.unitPrice);
+  const levels = allLevels.slice(0, maxDepthLevels);
+  const floorPrice = levels.length > 0 ? levels[0].unitPrice : null;
+  const secondPrice = levels.length > 1 ? levels[1].unitPrice : floorPrice;
+  const netFloorPrice = floorPrice !== null ? calcMarketNetPrice(floorPrice) : null;
+  const recycleDiff =
+    title.rarity === 'ssr' && netFloorPrice !== null && todayRecyclePrice && todayRecyclePrice > 0
+      ? netFloorPrice - todayRecyclePrice
+      : null;
+
+  return {
+    titleId: title.titleId,
+    name: title.name,
+    icon: title.icon,
+    rarity: title.rarity,
+    floorPrice,
+    secondPrice,
+    netFloorPrice,
+    totalRemaining,
+    totalListings: matched.length,
+    levels,
+    scannedAt: Date.now(),
+    recycleDiff,
+  };
+}
+
+export function computeAutoListingPrice(
+  summary: TitleMarketSummary | undefined,
+  strategy: MarketPricingStrategy,
+  delta: number,
+): number | null {
+  if (!summary || summary.floorPrice === null || strategy === 'manual') return null;
+  const safeDelta = Math.max(0, Math.floor(delta));
+  switch (strategy) {
+    case 'floor_minus':
+      return Math.max(1, Math.min(MARKET_MAX_PRICE, summary.floorPrice - safeDelta));
+    case 'floor_match':
+      return Math.max(1, Math.min(MARKET_MAX_PRICE, summary.floorPrice));
+    case 'second_minus': {
+      const ref = summary.secondPrice ?? summary.floorPrice;
+      return Math.max(1, Math.min(MARKET_MAX_PRICE, ref - safeDelta));
+    }
+    default:
+      return null;
+  }
+}
+
+export function suggestListingPrice(
+  summary: TitleMarketSummary | undefined,
+  strategy: MarketPricingStrategy,
+  delta: number,
+  fallbackPrice = 1,
+): number {
+  const auto = computeAutoListingPrice(summary, strategy, delta);
+  return auto ?? Math.max(1, fallbackPrice);
+}
+
+export function evaluatePublishWarnings(
+  title: Pick<PublishableTitle, 'name' | 'rarity' | 'sellable'>,
+  quantity: number,
+  unitPrice: number,
+  summary: TitleMarketSummary | undefined,
+  customMinPrice: number | undefined,
+  todayRecyclePrice: number | null,
+): PublishValidationWarning[] {
+  const warnings: PublishValidationWarning[] = [];
+
+  if (title.rarity === 'ur') {
+    warnings.push({
+      severity: 'error',
+      message: 'UR 编号称号含专属权益，已禁止批量上架，请前往站内页面手动操作',
+    });
+    return warnings;
+  }
+
+  if (title.rarity !== 'ssr') {
+    warnings.push({
+      severity: 'error',
+      message: '仅支持批量上架 SSR 称号，SSR 以下称号不参与上架',
+    });
+    return warnings;
+  }
+
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > Math.min(title.sellable, MARKET_MAX_QUANTITY)) {
+    warnings.push({
+      severity: 'error',
+      message: `上架数量须在 1 ~ ${Math.min(title.sellable, MARKET_MAX_QUANTITY)} 之间`,
+    });
+  }
+
+  if (!Number.isInteger(unitPrice) || unitPrice < 1 || unitPrice > MARKET_MAX_PRICE) {
+    warnings.push({
+      severity: 'error',
+      message: `单价须为 1 ~ ${MARKET_MAX_PRICE} 的整数`,
+    });
+    return warnings;
+  }
+
+  if (customMinPrice && customMinPrice > 0 && unitPrice < customMinPrice) {
+    warnings.push({
+      severity: 'warn',
+      message: `低于自定义保底价（${customMinPrice} 积分）`,
+    });
+  }
+
+  const netPrice = calcMarketNetPrice(unitPrice);
+  if (title.rarity === 'ssr' && todayRecyclePrice && todayRecyclePrice > 0 && netPrice < todayRecyclePrice) {
+    const breakEven = calcBreakEvenMarketPrice(todayRecyclePrice);
+    warnings.push({
+      severity: 'warn',
+      message: `税后到手 ${netPrice} < 今日回收价 ${todayRecyclePrice}（至少标价 ${breakEven} 才不亏）`,
+    });
+  }
+
+  if (summary?.floorPrice && unitPrice < Math.floor(summary.floorPrice * 0.7)) {
+    warnings.push({
+      severity: 'warn',
+      message: `单价低于市场地板价 (${summary.floorPrice}) 的 70%，请谨防手误贱卖`,
+    });
+  }
+
+  return warnings;
+}
+
+export function detectUndercutListings(
+  myListings: MyListing[],
+  summariesByKey: Record<string, TitleMarketSummary>,
+): MyListingWithCheck[] {
+  return myListings.map((listing) => {
+    const key = `${listing.rarity}:${listing.name}`;
+    const summary = summariesByKey[key] ?? summariesByKey[listing.name];
+    const floor = summary?.floorPrice ?? null;
+    const undercut = listing.isActive && floor !== null && floor < listing.unitPrice;
+    const undercutDiff = undercut && floor !== null ? listing.unitPrice - floor : null;
+    return {
+      ...listing,
+      marketFloorPrice: floor,
+      undercut,
+      undercutDiff,
+    };
+  });
+}

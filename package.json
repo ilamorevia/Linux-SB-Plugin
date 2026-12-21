@@ -1,0 +1,25 @@
+{
+  "name": "linux-sb-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Modular Tampermonkey/Violentmonkey userscript assistant for https://linux.sb (starting with the Gacha title system).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "preact": "^10.26.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^8.0.0",
+    "vite-plugin-monkey": "^8.1.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildForgeTierPlan,
+  buildRecyclePlan,
+  calcBreakEvenMarketPrice,
+  calcDefaultSellQuantity,
+  calcMarketNetPrice,
+  computeAutoListingPrice,
+  computeProfileChanges,
+  computeProfileDelta,
+  createEmptyPullStats,
+  detectUndercutListings,
+  evaluatePublishWarnings,
+  exportPullStatsToCsv,
+  getSsrKeepCount,
+  isUrInstanceProtected,
+  makeUrProtectKey,
+  mergePullIntoStats,
+  suggestListingPrice,
+  summarizePullStats,
+  summarizeTitleMarket,
+} from '../src/modules/gacha/logic';
+import type {
+  ForgeMaterialItem,
+  MarketListing,
+  MyListing,
+  ProfileTitleItem,
+  RecycleItem,
+} from '../src/modules/gacha/types';
+
+describe('gacha pull stats & profile delta', () => {
+  it('computes exact gained titles from before/after profile snapshots', () => {
+    const before: ProfileTitleItem[] = [
+      { name: '萌新', icon: '🐣', rarity: 'n', count: 10, equipped: false, locked: false, desc: '', instances: [] },
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', count: 1, equipped: true, locked: true, desc: '', instances: [] },
+    ];
+    const after: ProfileTitleItem[] = [
+      { name: '萌新', icon: '🐣', rarity: 'n', count: 65, equipped: false, locked: false, desc: '', instances: [] },
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', count: 2, equipped: true, locked: true, desc: '', instances: [] },
+      { name: '键盘侠', icon: '👻', rarity: 'sr', count: 44, equipped: false, locked: false, desc: '', instances: [] },
+    ];
+    const delta = computeProfileDelta(before, after);
+    expect(delta).toEqual([
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', serial: undefined, count: 1 },
+      { name: '键盘侠', icon: '👻', rarity: 'sr', serial: undefined, count: 44 },
+      { name: '萌新', icon: '🐣', rarity: 'n', serial: undefined, count: 55 },
+    ]);
+
+    const stats = mergePullIntoStats(createEmptyPullStats(), delta, 1, 800);
+    expect(stats.totalPulls).toBe(100);
+    expect(stats.totalBatches).toBe(1);
+    expect(stats.totalSpent).toBe(800);
+    expect(stats.byRarity.ssr).toBe(1);
+    expect(stats.byRarity.sr).toBe(44);
+    expect(stats.byRarity.n).toBe(55);
+
+    // N drops 2 cards per hit: verify real 100-pull case (SR=8, R=19, N=60 cards => 30 N hits, 57 total hits, 87 cards, 100 pulls)
+    const realStats = mergePullIntoStats(
+      createEmptyPullStats(),
+      [
+        { name: '键盘侠', icon: '👻', rarity: 'sr', count: 8 },
+        { name: '回复达人', icon: '📨', rarity: 'r', count: 19 },
+        { name: '萌新', icon: '🐣', rarity: 'n', count: 60 },
+      ],
+      1,
+      800,
+    );
+    const derived = summarizePullStats(realStats);
+    expect(derived.totalPulls).toBe(100);
+    expect(derived.totalCards).toBe(87);
+    expect(derived.totalHits).toBe(57);
+    expect(derived.byRarityHits.n).toBe(30);
+    expect(derived.byRarityCards.n).toBe(60);
+
+    const csv = exportPullStatsToCsv(realStats);
+    expect(csv).toContain('N,🐣,萌新,30,60,52.63%,30.00%');
+  });
+
+  it('computes both gained and consumed titles for forge result display', () => {
+    const before: ProfileTitleItem[] = [
+      { name: '萌新', icon: '🐣', rarity: 'n', count: 30, equipped: false, locked: false, desc: '', instances: [] },
+      { name: '常客', icon: '🏠', rarity: 'r', count: 2, equipped: false, locked: false, desc: '', instances: [] },
+    ];
+    const after: ProfileTitleItem[] = [
+      { name: '萌新', icon: '🐣', rarity: 'n', count: 0, equipped: false, locked: false, desc: '', instances: [] },
+      { name: '常客', icon: '🏠', rarity: 'r', count: 10, equipped: false, locked: false, desc: '', instances: [] },
+      { name: '夜猫子', icon: '🦉', rarity: 'r', count: 2, equipped: false, locked: false, desc: '', instances: [] },
+    ];
+    const changes = computeProfileChanges(before, after);
+    expect(changes.gained).toEqual([
+      { name: '常客', icon: '🏠', rarity: 'r', serial: undefined, count: 8 },
+      { name: '夜猫子', icon: '🦉', rarity: 'r', serial: undefined, count: 2 },
+    ]);
+    expect(changes.consumed).toEqual([
+      { name: '萌新', icon: '🐣', rarity: 'n', serial: undefined, count: 30 },
+    ]);
+  });
+});
+
+describe('forge allocation & chunking logic', () => {
+  it('excludes protected titles, respects keepCount, and mixes remaining materials accurately', () => {
+    const items: ForgeMaterialItem[] = [
+      { titleId: 1, name: '萌新', icon: '🐣', rarity: 'n', owned: 10, available: 10, desc: '' },
+      { titleId: 2, name: '潜水员', icon: '🐙', rarity: 'n', owned: 5, available: 4, desc: '' }, // equipped keeps 1
+      { titleId: 3, name: '吃瓜群众', icon: '🍉', rarity: 'n', owned: 7, available: 7, desc: '' },
+    ];
+
+    // Exclude 萌新, keepCount = 1 => 潜水员 usable = min(4, 5-1)=4, 吃瓜群众 usable = min(7, 7-1)=6 => total 10 => floor(10/3)=3 forges (consume 9)
+    const plan = buildForgeTierPlan(items, 'n', ['萌新'], 1);
+    expect(plan.skippedExcluded).toEqual(['萌新']);
+    expect(plan.totalUsable).toBe(10);
+    expect(plan.totalForges).toBe(3);
+    expect(plan.totalConsumed).toBe(9);
+    expect(plan.batches).toHaveLength(1);
+    expect(plan.batches[0].sourceRarityValue).toBe('n');
+    expect(plan.batches[0].allocations).toEqual([
+      { titleId: 2, checkboxValue: '2', name: '潜水员', icon: '🐙', qty: 4, availableBefore: 4, ownedBefore: 5 },
+      { titleId: 3, checkboxValue: '3', name: '吃瓜群众', icon: '🍉', qty: 5, availableBefore: 7, ownedBefore: 7 },
+    ]);
+  });
+
+  it('auto-splits into <=1000 forge batches when materials exceed single submit cap', () => {
+    const items: ForgeMaterialItem[] = [
+      { titleId: 1, name: '萌新', icon: '🐣', rarity: 'n', owned: 4500, available: 4500, desc: '' },
+    ];
+    // 4500 / 3 = 1500 forges => 1000 + 500
+    const plan = buildForgeTierPlan(items, 'n', [], 0);
+    expect(plan.totalForges).toBe(1500);
+    expect(plan.batches).toHaveLength(2);
+    expect(plan.batches[0].forgeCount).toBe(1000);
+    expect(plan.batches[0].allocations[0].qty).toBe(3000);
+    expect(plan.batches[1].forgeCount).toBe(500);
+    expect(plan.batches[1].allocations[0].qty).toBe(1500);
+  });
+});
+
+describe('recycle & market pricing logic', () => {
+  it('calculates conservative 3% tax net proceeds and break-even price', () => {
+    expect(calcMarketNetPrice(5700)).toBe(5529); // 5700 - 171
+    expect(calcMarketNetPrice(240)).toBe(232); // 240 - ceil(7.2)=8
+    const breakEven = calcBreakEvenMarketPrice(222);
+    expect(calcMarketNetPrice(breakEven)).toBeGreaterThanOrEqual(222);
+    expect(calcMarketNetPrice(breakEven - 1)).toBeLessThan(222);
+  });
+
+  it('filters exact title matches, excludes own listings, computes depth, undercut, and pricing strategies', () => {
+    const rawListings: MarketListing[] = [
+      // Substring false-positive should be ignored
+      { name: '超级全站偶像', icon: '💋', rarity: 'ssr', unitPrice: 100, remaining: 5, timeLeft: '1d', isOwn: false },
+      // Own listing should be excluded from competitor floor
+      { name: '全站偶像', icon: '💋', rarity: 'ssr', unitPrice: 200, remaining: 10, timeLeft: '1d', isOwn: true },
+      // Real competitor listings
+      { name: '全站偶像', icon: '💋', rarity: 'ssr', unitPrice: 250, remaining: 1, timeLeft: '1d', isOwn: false },
+      { name: '全站偶像', icon: '💋', rarity: 'ssr', unitPrice: 250, remaining: 3, timeLeft: '2d', isOwn: false },
+      { name: '全站偶像', icon: '💋', rarity: 'ssr', unitPrice: 280, remaining: 8, timeLeft: '2d', isOwn: false },
+    ];
+
+    const summary = summarizeTitleMarket(
+      { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr' },
+      rawListings,
+      222,
+    );
+    expect(summary.floorPrice).toBe(250);
+    expect(summary.secondPrice).toBe(280);
+    expect(summary.netFloorPrice).toBe(calcMarketNetPrice(250)); // 242
+    expect(summary.recycleDiff).toBe(calcMarketNetPrice(250) - 222); // +20
+    expect(summary.totalRemaining).toBe(12);
+    expect(summary.totalListings).toBe(3);
+    expect(summary.levels).toEqual([
+      { unitPrice: 250, totalRemaining: 4, listingCount: 2 },
+      { unitPrice: 280, totalRemaining: 8, listingCount: 1 },
+    ]);
+
+    expect(suggestListingPrice(summary, 'floor_minus', 1)).toBe(249);
+    expect(suggestListingPrice(summary, 'floor_match', 5)).toBe(250);
+    expect(suggestListingPrice(summary, 'second_minus', 2)).toBe(278);
+
+    // Recycle plan should warn that market beats today's recycle price
+    const recycleItems: RecycleItem[] = [
+      { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr', owned: 10, available: 10, desc: '' },
+    ];
+    const recPlan = buildRecyclePlan(recycleItems, 222, ['全站偶像'], 1, {}, 250, { 全站偶像: summary });
+    expect(recPlan.totalQty).toBe(9);
+    expect(recPlan.belowMinPriceThreshold).toBe(true);
+    expect(recPlan.hasMarketBetterWarning).toBe(true);
+
+    // Publish validation warnings
+    const warnLow = evaluatePublishWarnings(
+      { name: '全站偶像', rarity: 'ssr', sellable: 10 },
+      5,
+      150,
+      summary,
+      240,
+      222,
+    );
+    expect(warnLow.some((w) => w.message.includes('低于自定义保底价'))).toBe(true);
+    expect(warnLow.some((w) => w.message.includes('今日回收价'))).toBe(true);
+    expect(warnLow.some((w) => w.message.includes('70%'))).toBe(true);
+
+    const urBlocked = evaluatePublishWarnings(
+      { name: '非必要不抽奖', rarity: 'ur', sellable: 1 },
+      1,
+      50000,
+      undefined,
+      undefined,
+      222,
+    );
+    expect(urBlocked[0].severity).toBe('error');
+
+    const srBlocked = evaluatePublishWarnings(
+      { name: '键盘侠', rarity: 'sr', sellable: 5 },
+      1,
+      50,
+      undefined,
+      undefined,
+      222,
+    );
+    expect(srBlocked[0].severity).toBe('error');
+
+    // Undercut detection: active is checked, cancelled is never flagged
+    const mine: MyListing[] = [
+      {
+        listingId: '1',
+        returnPage: '1',
+        orderCode: '#1',
+        createdAt: '2026-12-21',
+        name: '全站偶像',
+        icon: '💋',
+        rarity: 'ssr',
+        unitPrice: 260,
+        sold: 0,
+        total: 5,
+        remaining: 5,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '2',
+        returnPage: '1',
+        orderCode: '#2',
+        createdAt: '2026-12-21',
+        name: '全站偶像',
+        icon: '💋',
+        rarity: 'ssr',
+        unitPrice: 300,
+        sold: 0,
+        total: 5,
+        remaining: 0,
+        status: '已撤回',
+        isActive: false,
+      },
+    ];
+    const checked = detectUndercutListings(mine, { 'ssr:全站偶像': summary });
+    expect(checked[0].undercut).toBe(true);
+    expect(checked[0].undercutDiff).toBe(10);
+    expect(checked[1].undercut).toBe(false);
+  });
+
+  it('supports per-SSR keep counts for recycle & market, 3-level floor depth, auto price, and UR serial protection', () => {
+    const ssrKeeps = { 欧皇: 10, 全站偶像: 3 };
+    expect(getSsrKeepCount(ssrKeeps, '欧皇')).toBe(10);
+    expect(getSsrKeepCount(ssrKeeps, '富可敌国')).toBe(0);
+    expect(calcDefaultSellQuantity(130, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(120);
+    expect(calcDefaultSellQuantity(5, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(0);
+
+    // Recycle uses unified per-SSR keep count
+    const recItems: RecycleItem[] = [
+      { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr', owned: 10, available: 10, desc: '' },
+    ];
+    const recPlan = buildRecyclePlan(recItems, 222, ['全站偶像'], 0, {}, 0, undefined, ssrKeeps);
+    expect(recPlan.totalQty).toBe(7); // 10 - 3
+
+    // Default market depth is top 3 levels only
+    const listings: MarketListing[] = [
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 239, remaining: 19, timeLeft: '1d', isOwn: false },
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 240, remaining: 96, timeLeft: '1d', isOwn: false },
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 288, remaining: 14, timeLeft: '1d', isOwn: false },
+      { name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 398, remaining: 2, timeLeft: '1d', isOwn: false },
+    ];
+    const summary = summarizeTitleMarket({ name: '欧皇', icon: '🍀', rarity: 'ssr' }, listings, 222);
+    expect(summary.levels).toHaveLength(3);
+    expect(computeAutoListingPrice(summary, 'floor_minus', 1)).toBe(238);
+    expect(computeAutoListingPrice(undefined, 'floor_minus', 1)).toBeNull();
+
+    // Per-serial UR protection
+    const key720 = makeUrProtectKey('非必要不抽奖', '#720');
+    expect(isUrInstanceProtected([key720], { titleName: '非必要不抽奖', serial: '720' })).toBe(true);
+    expect(isUrInstanceProtected([key720], { titleName: '非必要不抽奖', serial: '062' })).toBe(false);
+  });
+});

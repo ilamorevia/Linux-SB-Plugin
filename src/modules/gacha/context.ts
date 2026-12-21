@@ -1,0 +1,268 @@
+import { appRuntime } from '../../core/runtime';
+import { formatNumber } from '../../core/utils';
+import { createEmptyPullStats } from './logic';
+import { GachaService } from './service';
+import { loadGachaConfig, loadPullStats, saveGachaConfig, savePullStats } from './state';
+import type {
+  ForgeMaterialItem,
+  ForgeRunResult,
+  ForgeSourceRarity,
+  GachaConfig,
+  MyListing,
+  ProfileTitleItem,
+  PublishableTitle,
+  PullStatsRecord,
+  RecycleItem,
+  TitleBadgeInfo,
+  TitleMarketSummary,
+} from './types';
+
+type Listener = () => void;
+
+export class GachaStore {
+  readonly service: GachaService;
+  private config: GachaConfig;
+  private historyStats: PullStatsRecord;
+  private sessionStats: PullStatsRecord;
+  private balance: number | null = null;
+  private todayRecyclePrice: number | null = null;
+  private catalog: TitleBadgeInfo[] = [];
+  private marketSummaries: Record<string, TitleMarketSummary> = {};
+
+  // Cached per-tab data so switching tabs never causes flicker or layout jumps
+  private forgeLoaded = false;
+  private forgeMaterials: ForgeMaterialItem[] = [];
+  private forgeSourceValues: Record<ForgeSourceRarity, string> = { n: 'n', r: 'r', sr: 'sr' };
+  private lastForgeResult: ForgeRunResult | null = null;
+
+  private recycleLoaded = false;
+  private recycleItems: RecycleItem[] = [];
+
+  private marketMineLoaded = false;
+  private marketPublishable: PublishableTitle[] = [];
+  private marketMyListings: MyListing[] = [];
+
+  private profileLoaded = false;
+  private profileItems: ProfileTitleItem[] = [];
+
+  private listeners = new Set<Listener>();
+
+  constructor() {
+    this.service = new GachaService(appRuntime.client);
+    this.config = loadGachaConfig();
+    this.historyStats = loadPullStats();
+    this.sessionStats = createEmptyPullStats();
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    this.listeners.forEach((fn) => fn());
+  }
+
+  getConfig(): GachaConfig {
+    return this.config;
+  }
+
+  updateConfig(patch: Partial<GachaConfig>): void {
+    this.config = {
+      ...this.config,
+      ...patch,
+      ssrKeepCounts: patch.ssrKeepCounts
+        ? { ...patch.ssrKeepCounts }
+        : this.config.ssrKeepCounts,
+      urProtectedInstances: patch.urProtectedInstances
+        ? [...patch.urProtectedInstances]
+        : this.config.urProtectedInstances,
+      marketMinPrices: patch.marketMinPrices
+        ? { ...patch.marketMinPrices }
+        : this.config.marketMinPrices,
+    };
+    saveGachaConfig(this.config);
+    this.emit();
+  }
+
+  getHistoryStats(): PullStatsRecord {
+    return this.historyStats;
+  }
+
+  setHistoryStats(stats: PullStatsRecord): void {
+    this.historyStats = stats;
+    savePullStats(stats);
+    this.emit();
+  }
+
+  resetHistoryStats(): void {
+    this.historyStats = createEmptyPullStats();
+    savePullStats(this.historyStats);
+    this.emit();
+  }
+
+  getSessionStats(): PullStatsRecord {
+    return this.sessionStats;
+  }
+
+  setSessionStats(stats: PullStatsRecord): void {
+    this.sessionStats = stats;
+    this.emit();
+  }
+
+  resetSessionStats(): void {
+    this.sessionStats = createEmptyPullStats();
+    this.emit();
+  }
+
+  getBalance(): number | null {
+    return this.balance;
+  }
+
+  setBalance(balance: number | null): void {
+    if (balance !== null && balance !== this.balance) {
+      this.balance = balance;
+      appRuntime.setStatusSummary(`当前积分 ${formatNumber(balance)}`);
+      this.emit();
+    }
+  }
+
+  getTodayRecyclePrice(): number | null {
+    return this.todayRecyclePrice;
+  }
+
+  setTodayRecyclePrice(price: number | null): void {
+    if (price !== null && price > 0 && price !== this.todayRecyclePrice) {
+      this.todayRecyclePrice = price;
+      this.emit();
+    }
+  }
+
+  getCatalog(): TitleBadgeInfo[] {
+    return this.catalog;
+  }
+
+  setCatalog(items: TitleBadgeInfo[]): void {
+    if (items.length > 0) {
+      this.catalog = items;
+      this.emit();
+    }
+  }
+
+  getMarketSummaries(): Record<string, TitleMarketSummary> {
+    return this.marketSummaries;
+  }
+
+  setMarketSummary(summary: TitleMarketSummary): void {
+    this.marketSummaries = {
+      ...this.marketSummaries,
+      [`${summary.rarity}:${summary.name}`]: summary,
+      [summary.name]: summary,
+    };
+    this.emit();
+  }
+
+  // Forge cache
+  isForgeLoaded(): boolean {
+    return this.forgeLoaded;
+  }
+
+  getForgeMaterials(): ForgeMaterialItem[] {
+    return this.forgeMaterials;
+  }
+
+  getForgeSourceValues(): Record<ForgeSourceRarity, string> {
+    return this.forgeSourceValues;
+  }
+
+  setForgeData(items: ForgeMaterialItem[], sourceValues: Record<ForgeSourceRarity, string>): void {
+    this.forgeLoaded = true;
+    this.forgeMaterials = items;
+    this.forgeSourceValues = { ...sourceValues };
+    this.emit();
+  }
+
+  getLastForgeResult(): ForgeRunResult | null {
+    return this.lastForgeResult;
+  }
+
+  setLastForgeResult(result: ForgeRunResult | null): void {
+    this.lastForgeResult = result;
+    this.emit();
+  }
+
+  // Recycle cache
+  isRecycleLoaded(): boolean {
+    return this.recycleLoaded;
+  }
+
+  getRecycleItems(): RecycleItem[] {
+    return this.recycleItems;
+  }
+
+  setRecycleData(todayPrice: number, items: RecycleItem[]): void {
+    this.recycleLoaded = true;
+    this.recycleItems = items;
+    if (todayPrice > 0) this.todayRecyclePrice = todayPrice;
+    this.emit();
+  }
+
+  // MarketMine cache
+  isMarketMineLoaded(): boolean {
+    return this.marketMineLoaded;
+  }
+
+  getMarketPublishable(): PublishableTitle[] {
+    return this.marketPublishable;
+  }
+
+  getMarketMyListings(): MyListing[] {
+    return this.marketMyListings;
+  }
+
+  setMarketMineData(publishable: PublishableTitle[], myListings: MyListing[]): void {
+    this.marketMineLoaded = true;
+    this.marketPublishable = publishable;
+    this.marketMyListings = myListings;
+    this.emit();
+  }
+
+  // Profile cache (used by Settings -> 我的称号 asset guard card)
+  isProfileLoaded(): boolean {
+    return this.profileLoaded;
+  }
+
+  getProfileItems(): ProfileTitleItem[] {
+    return this.profileItems;
+  }
+
+  setProfileData(items: ProfileTitleItem[], balance?: number | null): void {
+    this.profileLoaded = true;
+    this.profileItems = items;
+    if (balance !== undefined && balance !== null) {
+      this.balance = balance;
+      appRuntime.setStatusSummary(`当前积分 ${formatNumber(balance)}`);
+    }
+    this.emit();
+  }
+
+  exportData(): unknown {
+    return {
+      config: this.config,
+      historyStats: this.historyStats,
+    };
+  }
+
+  importData(data: unknown): void {
+    if (!data || typeof data !== 'object') return;
+    const obj = data as { config?: Partial<GachaConfig>; historyStats?: PullStatsRecord };
+    if (obj.config && typeof obj.config === 'object') {
+      this.updateConfig(obj.config);
+    }
+    if (obj.historyStats && typeof obj.historyStats === 'object') {
+      this.setHistoryStats(obj.historyStats);
+    }
+  }
+}
+
+export const gachaStore = new GachaStore();

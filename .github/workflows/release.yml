@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布版本号（如 v0.1.0，留空则按 package.json 版本自动生成 vX.Y.Z）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve release tag & version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+            else
+              PKG_VER=$(node -p "require('./package.json').version")
+              TAG="v${PKG_VER}"
+            fi
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Test
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build release userscript
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: npm run build
+
+      - name: Verify release metadata
+        run: |
+          grep -q "@version.*${{ steps.meta.outputs.version }}" dist/linux-sb-plugin.meta.js
+          grep -q "releases/latest/download/linux-sb-plugin.user.js" dist/linux-sb-plugin.meta.js
+          grep -q "releases/latest/download/linux-sb-plugin.meta.js" dist/linux-sb-plugin.meta.js
+          cat dist/linux-sb-plugin.meta.js
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "Linux SB 助手 ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## 一键安装 / 更新油猴脚本
+
+            已内置 `@downloadURL` 与 `@updateURL`，支持 **脚本猫（ScriptCat）/ Tampermonkey / Violentmonkey** 点击自动识别安装并自动检查更新：
+
+            - **直接安装 / 更新脚本**：[linux-sb-plugin.user.js](https://github.com/${{ github.repository }}/releases/latest/download/linux-sb-plugin.user.js)
+            - **元数据文件（自动检查更新用）**：[linux-sb-plugin.meta.js](https://github.com/${{ github.repository }}/releases/latest/download/linux-sb-plugin.meta.js)
+
+            > 也可以直接点击下方 Assets 中的 `linux-sb-plugin.user.js` 触发脚本管理器自动安装。
+          files: |
+            dist/linux-sb-plugin.user.js
+            dist/linux-sb-plugin.meta.js

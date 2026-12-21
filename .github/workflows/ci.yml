@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build userscript
+        run: npm run build
+
+      - name: Verify userscript & meta output
+        run: |
+          test -f dist/linux-sb-plugin.user.js
+          test -f dist/linux-sb-plugin.meta.js
+          grep -q "@downloadURL" dist/linux-sb-plugin.meta.js
+          grep -q "@updateURL" dist/linux-sb-plugin.meta.js
+          cat dist/linux-sb-plugin.meta.js
+
+      - name: Upload built userscript artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sb-plugin-userscript
+          path: |
+            dist/linux-sb-plugin.user.js
+            dist/linux-sb-plugin.meta.js
+          retention-days: 14
+
+  pr-convention:
+    name: Check PR & Commit Convention
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate PR title format
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s\n' "$PR_TITLE" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?: .+'; then
+            echo "::error::PR 标题不符合提交规范，请使用 '<type>: 简要中文描述'（例如：feat: 新增称号批量上架自动定价）"
+            exit 1
+          fi
+
+      - name: Validate PR commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node -e '
+            const { execSync } = require("node:child_process");
+            const raw = execSync(`git log --format=%H%x1f%B%x1e ${process.env.BASE_SHA}..${process.env.HEAD_SHA}`).toString();
+            const entries = raw.split("\x1e").map(s => s.trim()).filter(Boolean);
+            const headerRe = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?: .+/;
+            let failed = false;
+            for (const entry of entries) {
+              const [sha, bodyRaw = ""] = entry.split("\x1f");
+              const lines = bodyRaw.replace(/\r\n/g, "\n").split("\n");
+              const subject = (lines[0] || "").trim();
+              if (subject.startsWith("Merge ")) continue;
+              if (!headerRe.test(subject)) {
+                console.error(`Commit ${sha.slice(0, 7)} 标题不规范: "${subject}"`);
+                failed = true;
+              }
+              const detailLines = lines.slice(1).filter(l => l.trim().length > 0);
+              if (detailLines.length > 0 && !detailLines.every(l => l.trim().startsWith("- "))) {
+                console.error(`Commit ${sha.slice(0, 7)} 详细信息请使用 Markdown 无序列表（以 "- " 开头）`);
+                failed = true;
+              }
+            }
+            if (failed) process.exit(1);
+            console.log(`Checked ${entries.length} commit(s): all valid.`);
+          '

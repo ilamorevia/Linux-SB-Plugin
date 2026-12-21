@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="18%" y1="8%" x2="82%" y2="96%">
+      <stop offset="0%" stop-color="#0084FF"/>
+      <stop offset="55%" stop-color="#2962FF"/>
+      <stop offset="100%" stop-color="#5856D6"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E5EDFF"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE652"/>
+      <stop offset="100%" stop-color="#FFB800"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+  <!-- 4-point gacha star -->
+  <path d="M64 22 C66.8 38.2 71.8 43.2 86 46 C71.8 48.8 66.8 53.8 64 70 C61.2 53.8 56.2 48.8 42 46 C56.2 43.2 61.2 38.2 64 22 Z" fill="url(#glass)"/>
+  <!-- SSR gold accent dot -->
+  <circle cx="80.5" cy="30.5" r="4.8" fill="url(#gold)"/>
+  <!-- Crown / title badge -->
+  <path d="M37.5 76.5 C36.2 73.2 39.2 70.6 42.2 72.6 L53.5 80.2 L61.6 69.2 C62.9 67.4 65.1 67.4 66.4 69.2 L74.5 80.2 L85.8 72.6 C88.8 70.6 91.8 73.2 90.5 76.5 L85.6 92.2 C85.1 93.8 83.7 94.8 82 94.8 L46 94.8 C44.3 94.8 42.9 93.8 42.4 92.2 Z" fill="url(#glass)"/>
+  <rect x="43.5" y="99" width="41" height="6.2" rx="3.1" fill="url(#glass)" opacity="0.92"/>
+</svg>

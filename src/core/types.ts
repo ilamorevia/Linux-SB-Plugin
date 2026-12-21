@@ -1,0 +1,74 @@
+import type { ComponentChildren } from 'preact';
+
+export type LogLevel = 'info' | 'success' | 'warn' | 'error' | 'dryrun';
+
+export interface LogEntry {
+  id: string;
+  timestamp: number;
+  level: LogLevel;
+  module: string;
+  message: string;
+  detail?: unknown;
+}
+
+export interface DelayRange {
+  min: number;
+  max: number;
+}
+
+export type PanelSizeMode = 'wide' | 'compact';
+
+export interface CoreSettings {
+  dryRun: boolean;
+  readDelay: DelayRange;
+  writeDelay: DelayRange;
+  panelCollapsed: boolean;
+  panelSize: PanelSizeMode;
+  panelPosition: { right: number; bottom: number };
+}
+
+export interface PluginTabDefinition {
+  id: string;
+  label: string;
+  badge?: string;
+  render: () => ComponentChildren;
+}
+
+export interface PluginModule {
+  id: string;
+  name: string;
+  version: string;
+  /** Return true if this module should be active on the given URL */
+  match: (url: URL) => boolean;
+  /** Tabs contributed to the unified floating panel */
+  getTabs: () => PluginTabDefinition[];
+  /** Export module-specific persisted data for backup */
+  exportData?: () => unknown;
+  /** Import module-specific persisted data from backup */
+  importData?: (data: unknown) => void;
+}
+
+export interface AjaxResponse {
+  ok: boolean;
+  dryRun?: boolean;
+  message?: string;
+  tip?: string;
+  redirect?: string;
+  refresh?: boolean;
+  html?: string;
+  modal?: {
+    title?: string;
+    html?: string;
+  };
+  raw?: unknown;
+}
+
+export interface TaskState {
+  running: boolean;
+  paused: boolean;
+  label: string;
+  progress?: {
+    current: number;
+    total: number;
+  };
+}

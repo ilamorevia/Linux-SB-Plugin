@@ -1,0 +1,1030 @@
+import { useEffect, useState } from 'preact/hooks';
+import { appRuntime } from '../../../core/runtime';
+import { formatNumber, TaskAbortedError } from '../../../core/utils';
+import { gachaStore } from '../context';
+import {
+  calcDefaultSellQuantity,
+  calcMarketNetPrice,
+  computeAutoListingPrice,
+  detectUndercutListings,
+  evaluatePublishWarnings,
+  getSsrKeepCount,
+} from '../logic';
+import {
+  MARKET_DURATION_OPTIONS,
+  MARKET_MAX_PRICE,
+  MARKET_MAX_QUANTITY,
+  RARITY_LABELS,
+  type MarketPricingStrategy,
+  type MyListing,
+  type PublishableTitle,
+  type Rarity,
+  type TitleBadgeInfo,
+  type TitleMarketSummary,
+} from '../types';
+
+interface DraftState {
+  selected: boolean;
+  quantity: number;
+  manualQty: boolean;
+  unitPrice: number | null;
+  manualPrice: boolean;
+  durationHours: number;
+}
+
+function buildDrafts(
+  items: PublishableTitle[],
+  ssrKeepCounts: Record<string, number>,
+  summaries: Record<string, TitleMarketSummary>,
+  strategy: MarketPricingStrategy,
+  delta: number,
+  defaultDuration: number,
+  prev?: Record<number, DraftState>,
+): Record<number, DraftState> {
+  const next: Record<number, DraftState> = {};
+  for (const item of items) {
+    const old = prev?.[item.titleId];
+    const maxQty = Math.min(item.sellable, MARKET_MAX_QUANTITY);
+    const keep = getSsrKeepCount(ssrKeepCounts, item.name, 0);
+    const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
+    const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+    const autoPrice = computeAutoListingPrice(summary, strategy, delta);
+
+    const quantity = old?.manualQty
+      ? Math.max(0, Math.min(maxQty, old.quantity))
+      : defaultQty;
+    const unitPrice = old?.manualPrice ? old.unitPrice : autoPrice ?? old?.unitPrice ?? null;
+    const selected = Boolean(old?.selected && quantity > 0);
+
+    next[item.titleId] = {
+      selected,
+      quantity,
+      manualQty: Boolean(old?.manualQty),
+      unitPrice,
+      manualPrice: Boolean(old?.manualPrice),
+      durationHours: old ? old.durationHours : defaultDuration,
+    };
+  }
+  return next;
+}
+
+export function MarketTab() {
+  const [, setTick] = useState(0);
+  const [subView, setSubView] = useState<'publish' | 'mine'>('publish');
+  const [loading, setLoading] = useState(false);
+  const [showHistoryListings, setShowHistoryListings] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const [customQuery, setCustomQuery] = useState('');
+  const [scanRarity, setScanRarity] = useState<Rarity>('ssr');
+
+  const initConfig = gachaStore.getConfig();
+  const [drafts, setDrafts] = useState<Record<number, DraftState>>(() =>
+    buildDrafts(
+      gachaStore.getMarketPublishable().filter((p) => p.rarity === 'ssr'),
+      initConfig.ssrKeepCounts,
+      gachaStore.getMarketSummaries(),
+      initConfig.marketPricingStrategy,
+      initConfig.marketPriceDelta,
+      initConfig.marketDurationHours,
+    ),
+  );
+
+  useEffect(() => {
+    const u1 = gachaStore.subscribe(() => setTick((t) => t + 1));
+    const u2 = appRuntime.subscribe(() => setTick((t) => t + 1));
+    return () => {
+      u1();
+      u2();
+    };
+  }, []);
+
+  const config = gachaStore.getConfig();
+  const settings = appRuntime.getSettings();
+  const taskState = appRuntime.getTaskState();
+  const publishable = gachaStore.getMarketPublishable();
+  const publishableSsr = publishable.filter((p) => p.rarity === 'ssr');
+  const myListings = gachaStore.getMarketMyListings();
+  const summaries = gachaStore.getMarketSummaries();
+  const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
+
+  // Keep auto-calculated prices & auto-calculated quantities synced whenever market summaries,
+  // pricing strategy/delta, or per-SSR keep counts change (while preserving manually edited rows).
+  const keepSignature = JSON.stringify(config.ssrKeepCounts);
+  const summarySignature = publishableSsr
+    .map((p) => {
+      const s = summaries[`${p.rarity}:${p.name}`] ?? summaries[p.name];
+      return `${p.titleId}:${p.sellable}:${s?.floorPrice ?? ''}:${s?.secondPrice ?? ''}`;
+    })
+    .join('|');
+
+  useEffect(() => {
+    setDrafts((prev) =>
+      buildDrafts(
+        publishableSsr,
+        config.ssrKeepCounts,
+        summaries,
+        config.marketPricingStrategy,
+        config.marketPriceDelta,
+        config.marketDurationHours,
+        prev,
+      ),
+    );
+  }, [keepSignature, summarySignature, config.marketPricingStrategy, config.marketPriceDelta, config.marketDurationHours]);
+
+  const refreshMine = async () => {
+    setLoading(true);
+    try {
+      const data = await gachaStore.service.fetchMarketMine();
+      gachaStore.setMarketMineData(data.publishable, data.myListings);
+      if (data.balance !== null) gachaStore.setBalance(data.balance);
+      setConfirmOpen(false);
+
+      if (gachaStore.getTodayRecyclePrice() === null) {
+        try {
+          const rec = await gachaStore.service.fetchRecycleCenter();
+          gachaStore.setRecycleData(rec.todayPrice, rec.items);
+        } catch {
+          // non-blocking
+        }
+      }
+      const activeOnly = data.myListings.filter((l) => l.isActive);
+      const activeRemaining = activeOnly.reduce((s, l) => s + l.remaining, 0);
+      const ssrCount = data.publishable.filter((p) => p.rarity === 'ssr').length;
+      appRuntime.log(
+        'info',
+        '交易',
+        `已加载交易数据：可上架 SSR ${ssrCount} 种，当前在售排单 ${activeOnly.length} 笔（剩余 ${activeRemaining} 个）`,
+      );
+    } catch (err) {
+      appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!gachaStore.isMarketMineLoaded()) {
+      void refreshMine();
+    }
+  }, []);
+
+  const scanTargets = async (
+    targets: Array<{ titleId?: number; name: string; icon: string; rarity: Rarity }>,
+    label: string,
+  ) => {
+    if (targets.length === 0) {
+      appRuntime.log('warn', '交易', '没有可扫描的目标称号');
+      return;
+    }
+    const controller = appRuntime.beginTask(label, targets.length);
+    try {
+      let recyclePrice = gachaStore.getTodayRecyclePrice();
+      if (recyclePrice === null && targets.some((t) => t.rarity === 'ssr')) {
+        const rec = await gachaStore.service.fetchRecycleCenter(controller);
+        recyclePrice = rec.todayPrice;
+        gachaStore.setRecycleData(rec.todayPrice, rec.items);
+      }
+
+      for (let i = 0; i < targets.length; i++) {
+        await controller.checkpoint();
+        const t = targets[i];
+        appRuntime.setTaskProgress(i, targets.length, `扫描行情：${t.name} (${RARITY_LABELS[t.rarity]})`);
+        const summary = await gachaStore.service.scanTitleMarket(t, {
+          todayRecyclePrice: recyclePrice,
+          maxPages: 2,
+          controller,
+        });
+        gachaStore.setMarketSummary(summary);
+        appRuntime.setTaskProgress(i + 1, targets.length);
+      }
+      appRuntime.log('success', '交易', `完成 ${targets.length} 种称号行情扫描，单价已自动填入`);
+    } catch (err) {
+      if (err instanceof TaskAbortedError) {
+        appRuntime.log('warn', '交易', err.message);
+      } else {
+        appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      appRuntime.endTask(controller);
+    }
+  };
+
+  const scanHeldTitles = () => {
+    void scanTargets(publishableSsr, `扫描持有的 ${publishableSsr.length} 种 SSR 行情`);
+  };
+
+  const scanByRarity = async () => {
+    let catalog: TitleBadgeInfo[] = gachaStore.getCatalog();
+    if (catalog.length === 0) {
+      try {
+        const home = await gachaStore.service.fetchGachaHome();
+        catalog = home.catalog;
+        gachaStore.setCatalog(home.catalog);
+      } catch (err) {
+        appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+        return;
+      }
+    }
+    const targets = catalog.filter((c) => c.rarity === scanRarity);
+    void scanTargets(targets, `扫描 ${RARITY_LABELS[scanRarity]} 稀有度行情 (${targets.length} 种)`);
+  };
+
+  const scanCustomTitle = () => {
+    const q = customQuery.trim();
+    if (!q) return;
+    const matchInCatalog =
+      gachaStore.getCatalog().find((c) => c.name === q) ||
+      publishable.find((p) => p.name === q);
+    const target = matchInCatalog ?? { name: q, icon: '', rarity: scanRarity };
+    void scanTargets([target], `查询称号行情：${target.name}`);
+  };
+
+  const activeListings = myListings.filter((l) => l.isActive);
+  const historyListingsCount = myListings.length - activeListings.length;
+
+  const scanMyListingsUndercut = () => {
+    const uniqueMap = new Map<string, { name: string; icon: string; rarity: Rarity }>();
+    for (const l of activeListings) {
+      uniqueMap.set(`${l.rarity}:${l.name}`, { name: l.name, icon: l.icon, rarity: l.rarity });
+    }
+    const targets = Array.from(uniqueMap.values());
+    void scanTargets(targets, `检测在售排单是否被压价 (${targets.length} 种)`);
+  };
+
+  const selectedPublishItems = publishableSsr
+    .filter((item) => drafts[item.titleId]?.selected)
+    .map((item) => {
+      const draft = drafts[item.titleId];
+      const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+      const priceVal = draft.unitPrice ?? 0;
+      const warnings =
+        draft.unitPrice === null
+          ? [{ severity: 'error' as const, message: '请先扫描行情或手动填入单价' }]
+          : evaluatePublishWarnings(item, draft.quantity, priceVal, summary, undefined, todayRecyclePrice);
+      const netUnit = calcMarketNetPrice(priceVal);
+      const netTotal = netUnit * draft.quantity;
+      return { item, draft, summary, warnings, netUnit, netTotal };
+    });
+
+  const hasBlockingPublishError = selectedPublishItems.some((x) =>
+    x.warnings.some((w) => w.severity === 'error'),
+  );
+  const totalEstimatedNet = selectedPublishItems.reduce((s, x) => s + x.netTotal, 0);
+
+  const executeBatchPublish = async () => {
+    if (selectedPublishItems.length === 0 || hasBlockingPublishError) return;
+    setConfirmOpen(false);
+    const controller = appRuntime.beginTask(
+      `批量上架 SSR (0/${selectedPublishItems.length})`,
+      selectedPublishItems.length,
+    );
+    try {
+      let okCount = 0;
+      for (let i = 0; i < selectedPublishItems.length; i++) {
+        await controller.checkpoint();
+        const { item, draft } = selectedPublishItems[i];
+        const unitPrice = draft.unitPrice!;
+        appRuntime.setTaskProgress(
+          i,
+          selectedPublishItems.length,
+          `上架 ${item.name} ×${draft.quantity} @ ${unitPrice}`,
+        );
+        const res = await gachaStore.service.publishListing(
+          {
+            titleId: item.titleId,
+            titleName: item.name,
+            quantity: draft.quantity,
+            unitPrice,
+            durationHours: draft.durationHours,
+            protectedUrKeys: config.urProtectedInstances,
+          },
+          controller,
+        );
+        okCount += 1;
+        appRuntime.log(
+          res.dryRun ? 'dryrun' : 'success',
+          '交易',
+          `上架「${item.name}」×${draft.quantity} @ ${unitPrice}：${res.message || res.tip || '成功'}`,
+        );
+        appRuntime.setTaskProgress(i + 1, selectedPublishItems.length);
+      }
+
+      if (!settings.dryRun) {
+        const fresh = await gachaStore.service.fetchMarketMine(controller);
+        gachaStore.setMarketMineData(fresh.publishable, fresh.myListings);
+      }
+      appRuntime.log(
+        settings.dryRun ? 'dryrun' : 'success',
+        '交易',
+        `批量上架完成，共处理 ${okCount}/${selectedPublishItems.length} 笔`,
+      );
+    } catch (err) {
+      if (err instanceof TaskAbortedError) {
+        appRuntime.log('warn', '交易', err.message);
+      } else {
+        appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      appRuntime.endTask(controller);
+    }
+  };
+
+  const handleCancelListing = async (listing: MyListing) => {
+    if (!listing.isActive) return;
+    const ok = window.confirm(
+      `${settings.dryRun ? '[模拟模式] ' : ''}确定撤回在售排单 ${listing.orderCode || '#' + listing.listingId}「${listing.name}」（单价 ${listing.unitPrice}，剩余 ${listing.remaining} 个）吗？`,
+    );
+    if (!ok) return;
+    const controller = appRuntime.beginTask(`撤回排单：${listing.name}`, 1);
+    try {
+      const res = await gachaStore.service.cancelListing(
+        {
+          listingId: listing.listingId,
+          returnPage: listing.returnPage,
+          titleName: listing.name,
+        },
+        controller,
+      );
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '交易',
+        `撤回「${listing.name}」：${res.message || res.tip || '已提交'}`,
+      );
+      if (!res.dryRun) {
+        const fresh = await gachaStore.service.fetchMarketMine(controller);
+        gachaStore.setMarketMineData(fresh.publishable, fresh.myListings);
+      }
+    } catch (err) {
+      appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+    } finally {
+      appRuntime.endTask(controller);
+    }
+  };
+
+  const visibleListingsRaw = showHistoryListings ? myListings : activeListings;
+  const visibleListingsChecked = detectUndercutListings(visibleListingsRaw, summaries);
+  const activeChecked = detectUndercutListings(activeListings, summaries);
+  const undercutCount = activeChecked.filter((l) => l.undercut).length;
+  const totalActiveRemaining = activeListings.reduce((s, l) => s + l.remaining, 0);
+  const totalActiveTotal = activeListings.reduce((s, l) => s + l.total, 0);
+  const totalActiveSold = activeListings.reduce((s, l) => s + l.sold, 0);
+  const totalActiveNetValue = activeListings.reduce(
+    (s, l) => s + calcMarketNetPrice(l.unitPrice) * l.remaining,
+    0,
+  );
+
+  const activeByTitle = Array.from(
+    activeListings
+      .reduce((map, l) => {
+        const key = `${l.rarity}:${l.name}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.remaining += l.remaining;
+          existing.orders += 1;
+        } else {
+          map.set(key, { icon: l.icon, name: l.name, rarity: l.rarity, remaining: l.remaining, orders: 1 });
+        }
+        return map;
+      }, new Map<string, { icon: string; name: string; rarity: Rarity; remaining: number; orders: number }>())
+      .values(),
+  ).sort((a, b) => b.remaining - a.remaining);
+
+  const scannedNonHeld = Object.values(summaries).filter(
+    (s, idx, arr) =>
+      arr.findIndex((x) => x.rarity === s.rarity && x.name === s.name) === idx &&
+      !publishableSsr.some((p) => p.name === s.name && p.rarity === s.rarity),
+  );
+
+  const hasManualPriceRows = publishableSsr.some((item) => drafts[item.titleId]?.manualPrice);
+
+  const resetAllAutoPrices = () => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const item of publishableSsr) {
+        const old = next[item.titleId];
+        if (!old) continue;
+        const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+        next[item.titleId] = {
+          ...old,
+          manualPrice: false,
+          unitPrice: computeAutoListingPrice(summary, config.marketPricingStrategy, config.marketPriceDelta),
+        };
+      }
+      return next;
+    });
+  };
+
+  return (
+    <div class="lsb-tab-shell">
+      <div class="lsb-tab-scroll">
+        <div class="lsb-row-between">
+          <div class="lsb-segmented compact">
+            <button
+              class={`lsb-seg-btn ${subView === 'publish' ? 'active' : ''}`}
+              onClick={() => setSubView('publish')}
+            >
+              行情与上架 ({publishableSsr.length})
+            </button>
+            <button
+              class={`lsb-seg-btn ${subView === 'mine' ? 'active' : ''}`}
+              onClick={() => setSubView('mine')}
+            >
+              我的排单 ({activeListings.length}笔 · {totalActiveRemaining}个
+              {undercutCount > 0 ? ` · ${undercutCount}压价` : ''})
+            </button>
+          </div>
+          <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshMine}>
+            {loading ? '刷新中...' : '刷新交易'}
+          </button>
+        </div>
+
+        {subView === 'publish' ? (
+          <>
+            <div class="lsb-card">
+              <div class="lsb-card-title">
+                <span>市场行情扫描（近 3 档地板）</span>
+                <div class="lsb-row">
+                  {todayRecyclePrice && (
+                    <span class="lsb-pill neutral lsb-num">今日回收 {todayRecyclePrice}</span>
+                  )}
+                  <button
+                    class="lsb-btn sm primary"
+                    disabled={taskState.running || publishableSsr.length === 0}
+                    onClick={scanHeldTitles}
+                  >
+                    扫描持有的 SSR
+                  </button>
+                </div>
+              </div>
+              <div class="lsb-row">
+                <select
+                  value={scanRarity}
+                  disabled={taskState.running}
+                  onChange={(e) => setScanRarity((e.target as HTMLSelectElement).value as Rarity)}
+                >
+                  <option value="ssr">SSR</option>
+                  <option value="sr">SR</option>
+                  <option value="r">R</option>
+                  <option value="n">N</option>
+                </select>
+                <button class="lsb-btn sm" disabled={taskState.running} onClick={scanByRarity}>
+                  扫该稀有度
+                </button>
+                <input
+                  type="text"
+                  placeholder="精确称号名单查..."
+                  value={customQuery}
+                  disabled={taskState.running}
+                  style={{ width: '160px' }}
+                  onInput={(e) => setCustomQuery((e.target as HTMLInputElement).value)}
+                />
+                <button
+                  class="lsb-btn sm"
+                  disabled={taskState.running || !customQuery.trim()}
+                  onClick={scanCustomTitle}
+                >
+                  单查
+                </button>
+              </div>
+            </div>
+
+            <div class="lsb-card">
+              <div class="lsb-card-title">
+                <span>SSR 自动定价与上架清单</span>
+                <div class="lsb-row">
+                  {hasManualPriceRows && (
+                    <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
+                      全部恢复自动价
+                    </button>
+                  )}
+                  <span class="lsb-muted">保留数在「设置 → 我的称号」统一配置</span>
+                </div>
+              </div>
+
+              <div class="lsb-row">
+                <div class="lsb-field">
+                  <label>自动定价</label>
+                  <select
+                    value={config.marketPricingStrategy}
+                    disabled={taskState.running}
+                    onChange={(e) =>
+                      gachaStore.updateConfig({
+                        marketPricingStrategy: (e.target as HTMLSelectElement).value as MarketPricingStrategy,
+                      })
+                    }
+                  >
+                    <option value="floor_minus">地板价 - Δ</option>
+                    <option value="floor_match">平齐地板价</option>
+                    <option value="second_minus">第二低价 - Δ</option>
+                    <option value="manual">仅手动填价</option>
+                  </select>
+                </div>
+                <div class="lsb-field">
+                  <label>Δ</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10000}
+                    value={config.marketPriceDelta}
+                    disabled={
+                      taskState.running ||
+                      config.marketPricingStrategy === 'manual' ||
+                      config.marketPricingStrategy === 'floor_match'
+                    }
+                    style={{ width: '62px' }}
+                    onInput={(e) =>
+                      gachaStore.updateConfig({
+                        marketPriceDelta: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                </div>
+                <div class="lsb-field">
+                  <label>挂单时长</label>
+                  <select
+                    value={config.marketDurationHours}
+                    disabled={taskState.running}
+                    onChange={(e) =>
+                      gachaStore.updateConfig({
+                        marketDurationHours: Number.parseInt((e.target as HTMLSelectElement).value, 10) || 24,
+                      })
+                    }
+                  >
+                    {MARKET_DURATION_OPTIONS.map((opt) => (
+                      <option key={opt.hours} value={opt.hours}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div class="lsb-table-wrap">
+                <table class="lsb-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '34px' }}>选</th>
+                      <th>SSR 称号</th>
+                      <th>近 3 档地板行情</th>
+                      <th style={{ width: '82px' }}>上架数</th>
+                      <th style={{ width: '132px' }}>自动单价</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {publishableSsr.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} class="lsb-muted">
+                          暂无可上架的未锁定 SSR 称号
+                        </td>
+                      </tr>
+                    ) : (
+                      publishableSsr.map((item) => {
+                        const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+                        const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
+                        const draft = drafts[item.titleId] ?? {
+                          selected: false,
+                          quantity: defaultQty,
+                          manualQty: false,
+                          unitPrice: null,
+                          manualPrice: false,
+                          durationHours: config.marketDurationHours,
+                        };
+                        const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+                        const warnings = draft.selected
+                          ? draft.unitPrice === null
+                            ? [{ severity: 'error' as const, message: '请先扫盘或手填单价' }]
+                            : evaluatePublishWarnings(
+                                item,
+                                draft.quantity,
+                                draft.unitPrice,
+                                summary,
+                                undefined,
+                                todayRecyclePrice,
+                              )
+                          : [];
+
+                        const fullyReserved = draft.quantity <= 0 && !draft.manualQty;
+
+                        return (
+                          <tr key={item.titleId}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                checked={draft.selected}
+                                disabled={taskState.running || fullyReserved}
+                                title={fullyReserved ? `已按保留数 (${keep}) 全额保留` : ''}
+                                onChange={(e) => {
+                                  const checked = (e.target as HTMLInputElement).checked;
+                                  const autoPrice = !draft.manualPrice
+                                    ? computeAutoListingPrice(
+                                        summary,
+                                        config.marketPricingStrategy,
+                                        config.marketPriceDelta,
+                                      ) ?? draft.unitPrice
+                                    : draft.unitPrice;
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [item.titleId]: { ...draft, selected: checked, unitPrice: autoPrice },
+                                  }));
+                                }}
+                              />
+                            </td>
+                            <td>
+                              <div>
+                                <span class="lsb-rarity ssr">SSR</span> {item.icon} {item.name}
+                              </div>
+                              <div class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
+                                可售 {item.sellable}
+                                {keep > 0 ? ` · 保留 ${keep}` : ''}
+                              </div>
+                              {warnings.map((w, idx) => (
+                                <div
+                                  key={idx}
+                                  class={`lsb-pill ${w.severity === 'error' ? 'danger' : 'warn'}`}
+                                  style={{ marginTop: '4px', whiteSpace: 'normal' }}
+                                >
+                                  {w.message}
+                                </div>
+                              ))}
+                            </td>
+                            <td>
+                              {summary ? (
+                                summary.floorPrice !== null ? (
+                                  <div>
+                                    <div>
+                                      地板 <strong>{formatNumber(summary.floorPrice)}</strong> · 税后{' '}
+                                      {formatNumber(summary.netFloorPrice ?? 0)}
+                                      {summary.recycleDiff !== null && (
+                                        <span class="lsb-muted">
+                                          {' '}
+                                          (比回收 {summary.recycleDiff >= 0 ? `+${summary.recycleDiff}` : summary.recycleDiff})
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div class="lsb-depth-line">
+                                      {summary.levels
+                                        .slice(0, 3)
+                                        .map((lv) => `${lv.unitPrice}×${lv.totalRemaining}`)
+                                        .join(' · ')}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span class="lsb-muted">暂无他人挂单</span>
+                                )
+                              ) : (
+                                <span class="lsb-muted">未扫描</span>
+                              )}
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                min={0}
+                                max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
+                                value={draft.quantity}
+                                disabled={taskState.running}
+                                style={{ width: '64px' }}
+                                onInput={(e) => {
+                                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                                  const val = Number.isFinite(raw)
+                                    ? Math.max(0, Math.min(Math.min(item.sellable, MARKET_MAX_QUANTITY), raw))
+                                    : 0;
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [item.titleId]: {
+                                      ...draft,
+                                      quantity: val,
+                                      manualQty: val !== defaultQty,
+                                      selected: val > 0 ? draft.selected : false,
+                                    },
+                                  }));
+                                }}
+                              />
+                            </td>
+                            <td>
+                              <div class="lsb-inline-input-group">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={MARKET_MAX_PRICE}
+                                  value={draft.unitPrice ?? ''}
+                                  placeholder="待扫盘"
+                                  disabled={taskState.running}
+                                  style={{ width: '76px' }}
+                                  onInput={(e) => {
+                                    const rawStr = (e.target as HTMLInputElement).value.trim();
+                                    if (!rawStr) {
+                                      setDrafts((prev) => ({
+                                        ...prev,
+                                        [item.titleId]: { ...draft, unitPrice: null, manualPrice: true },
+                                      }));
+                                      return;
+                                    }
+                                    const val = Math.max(
+                                      1,
+                                      Math.min(MARKET_MAX_PRICE, Number.parseInt(rawStr, 10) || 1),
+                                    );
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [item.titleId]: { ...draft, unitPrice: val, manualPrice: true },
+                                    }));
+                                  }}
+                                />
+                                {draft.manualPrice && (
+                                  <button
+                                    type="button"
+                                    class="lsb-tag-btn"
+                                    title="已手改，点击恢复按策略自动填价"
+                                    onClick={() => {
+                                      const autoPrice = computeAutoListingPrice(
+                                        summary,
+                                        config.marketPricingStrategy,
+                                        config.marketPriceDelta,
+                                      );
+                                      setDrafts((prev) => ({
+                                        ...prev,
+                                        [item.titleId]: {
+                                          ...draft,
+                                          manualPrice: false,
+                                          unitPrice: autoPrice,
+                                        },
+                                      }));
+                                    }}
+                                  >
+                                    自动
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {confirmOpen && (
+              <div class="lsb-preview-box">
+                <div class="lsb-card-title">
+                  <span>批量上架确认</span>
+                  {settings.dryRun && <span class="lsb-pill dry">模拟模式</span>}
+                </div>
+                <div class="lsb-table-wrap">
+                  <table class="lsb-table">
+                    <thead>
+                      <tr>
+                        <th>称号</th>
+                        <th>数量</th>
+                        <th>单价 / 时长</th>
+                        <th>税后预计</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedPublishItems.map(({ item, draft, netTotal, warnings }) => (
+                        <tr key={item.titleId}>
+                          <td>
+                            {item.icon} {item.name}
+                            {warnings.map((w, i) => (
+                              <div key={i} class="lsb-pill warn" style={{ marginTop: '2px', whiteSpace: 'normal' }}>
+                                {w.message}
+                              </div>
+                            ))}
+                          </td>
+                          <td>{draft.quantity}</td>
+                          <td>
+                            {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
+                          </td>
+                          <td>{formatNumber(netTotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="lsb-row">
+                  <button class="lsb-btn primary" onClick={executeBatchPublish}>
+                    {settings.dryRun ? '确认模拟上架' : `确认上架 (${selectedPublishItems.length} 笔)`}
+                  </button>
+                  <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scannedNonHeld.length > 0 && (
+              <div class="lsb-card">
+                <div class="lsb-card-title">
+                  <span>额外扫描到的市场行情</span>
+                </div>
+                <div class="lsb-table-wrap">
+                  <table class="lsb-table">
+                    <thead>
+                      <tr>
+                        <th>称号</th>
+                        <th>地板 (税后)</th>
+                        <th>近 3 档深度</th>
+                        <th>在售总量</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {scannedNonHeld.map((s) => (
+                        <tr key={`${s.rarity}:${s.name}`}>
+                          <td>
+                            <span class={`lsb-rarity ${s.rarity}`}>{RARITY_LABELS[s.rarity]}</span> {s.icon} {s.name}
+                          </td>
+                          <td>
+                            {s.floorPrice !== null
+                              ? `${formatNumber(s.floorPrice)} (${formatNumber(s.netFloorPrice ?? 0)})`
+                              : '无在售'}
+                          </td>
+                          <td class="lsb-depth-line">
+                            {s.levels.length > 0
+                              ? s.levels
+                                  .slice(0, 3)
+                                  .map((l) => `${l.unitPrice}×${l.totalRemaining}`)
+                                  .join(' · ')
+                              : '-'}
+                          </td>
+                          <td>
+                            {s.totalRemaining} ({s.totalListings}单)
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div class="lsb-card">
+            <div class="lsb-card-title">
+              <span>我的在售排单</span>
+            </div>
+
+            <div class="lsb-stat-grid cols-3">
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">在售笔数</div>
+                <div class="lsb-stat-val">{formatNumber(activeListings.length)}</div>
+              </div>
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">在售剩余数量</div>
+                <div class="lsb-stat-val">{formatNumber(totalActiveRemaining)}</div>
+                <div class="lsb-muted">
+                  已售 {formatNumber(totalActiveSold)} / 共 {formatNumber(totalActiveTotal)}
+                </div>
+              </div>
+              <div class="lsb-stat-box">
+                <div class="lsb-stat-label">剩余税后估值</div>
+                <div class="lsb-stat-val">{formatNumber(totalActiveNetValue)}</div>
+              </div>
+            </div>
+
+            {activeByTitle.length > 0 && (
+              <div class="lsb-chips">
+                {activeByTitle.map((t) => (
+                  <span class="lsb-pill neutral lsb-num" key={`${t.rarity}:${t.name}`}>
+                    {t.icon} {t.name} ×{t.remaining}
+                    {t.orders > 1 ? ` (${t.orders}笔)` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {historyListingsCount > 0 && (
+              <label class="lsb-switch-row">
+                <span class="lsb-muted">
+                  已自动隐藏 {historyListingsCount} 条已撤回 / 已售罄记录（开启可查看历史）
+                </span>
+                <span class="lsb-switch blue">
+                  <input
+                    type="checkbox"
+                    checked={showHistoryListings}
+                    onChange={(e) => setShowHistoryListings((e.target as HTMLInputElement).checked)}
+                  />
+                  <span class="lsb-switch-track" />
+                </span>
+              </label>
+            )}
+
+            <div class="lsb-table-wrap">
+              <table class="lsb-table">
+                <thead>
+                  <tr>
+                    <th>称号 / 单号</th>
+                    <th>单价</th>
+                    <th>剩余 / 总量</th>
+                    <th>状态与比对</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleListingsChecked.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} class="lsb-muted">
+                        当前没有在售排单
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleListingsChecked.map((l) => (
+                      <tr key={`${l.orderCode}:${l.listingId}:${l.status}`} class={l.isActive ? '' : 'dimmed'}>
+                        <td>
+                          <div>
+                            <span class={`lsb-rarity ${l.rarity}`}>{RARITY_LABELS[l.rarity]}</span> {l.icon} {l.name}
+                            {l.serial ? ` #${l.serial}` : ''}
+                          </div>
+                          <div class="lsb-muted">{l.orderCode}</div>
+                        </td>
+                        <td>
+                          <strong>{formatNumber(l.unitPrice)}</strong>
+                        </td>
+                        <td>
+                          {l.isActive ? (
+                            <div>
+                              <strong>剩 {formatNumber(l.remaining)}</strong>
+                              <div class="lsb-muted">
+                                已售 {l.sold} / {l.total}
+                              </div>
+                            </div>
+                          ) : (
+                            <div class="lsb-muted">
+                              {l.sold} / {l.total}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {!l.isActive ? (
+                            <span class="lsb-pill neutral">{l.status || '已结束'}</span>
+                          ) : l.marketFloorPrice !== null ? (
+                            l.undercut ? (
+                              <span class="lsb-pill danger">
+                                被压价 -{formatNumber(l.undercutDiff ?? 0)}（地板 {formatNumber(l.marketFloorPrice)}）
+                              </span>
+                            ) : (
+                              <span class="lsb-pill live">
+                                最优（地板 {formatNumber(l.marketFloorPrice)}）
+                              </span>
+                            )
+                          ) : (
+                            <span class="lsb-pill info">在售</span>
+                          )}
+                        </td>
+                        <td>
+                          {l.isActive ? (
+                            <button
+                              class="lsb-btn sm danger-soft"
+                              disabled={taskState.running}
+                              onClick={() => handleCancelListing(l)}
+                            >
+                              撤回
+                            </button>
+                          ) : (
+                            <span class="lsb-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div class="lsb-tab-footer">
+        {subView === 'publish' ? (
+          <>
+            <div class="lsb-muted lsb-num">
+              已选 <strong>{selectedPublishItems.length}</strong> 笔 · 预计税后{' '}
+              <strong>{formatNumber(totalEstimatedNet)}</strong> 积分
+            </div>
+            <button
+              class="lsb-btn primary"
+              disabled={taskState.running || selectedPublishItems.length === 0 || hasBlockingPublishError}
+              onClick={() => setConfirmOpen(true)}
+            >
+              生成上架确认单
+            </button>
+          </>
+        ) : (
+          <>
+            <div class="lsb-muted lsb-num">
+              当前在售 <strong>{activeListings.length}</strong> 笔 · 共{' '}
+              <strong>{formatNumber(totalActiveRemaining)}</strong> 个
+            </div>
+            <button
+              class="lsb-btn primary"
+              disabled={taskState.running || activeListings.length === 0}
+              onClick={scanMyListingsUndercut}
+            >
+              一键检测压价
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
