@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber } from '../../../core/utils';
+import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalPullTask, stopGlobalTask } from '../globalTasks';
 import { calcHitsFromCards, exportPullStatsToCsv, summarizePullStats } from '../logic';
@@ -9,8 +10,10 @@ import {
   PULL_100_COUNT,
   RARITY_LABELS,
   RARITY_ORDER,
+  type PulledTitleCount,
   type PullStatsRecord,
 } from '../types';
+import { CloudStatsBar, ProbDiffBadge } from './CloudStatsBar';
 
 export function PullTab() {
   const [, setTick] = useState(0);
@@ -67,13 +70,37 @@ export function PullTab() {
   const heldByOther = isGlobalTaskHeldByOtherTab();
 
   const derived = summarizePullStats(stats);
+  const community = gachaStore.getCommunityStats();
+  const cloudPull = community && community.pull.totalHits > 0 ? community.pull : null;
   const formatHits = (h: number) => (Number.isInteger(h) ? formatNumber(h) : h.toFixed(1));
 
-  const sortedTitles = Object.values(stats.byTitle).sort((a, b) => {
-    const ra = RARITY_ORDER.indexOf(a.rarity);
-    const rb = RARITY_ORDER.indexOf(b.rarity);
+  // Merge local titles with cloud titles so users can view cloud rates even before pulling
+  const titleUnionMap = new Map<string, { item: PulledTitleCount; localCount: number; cloudCount: number }>();
+  for (const item of Object.values(stats.byTitle)) {
+    const key = `${item.rarity}:${item.name}`;
+    titleUnionMap.set(key, {
+      item,
+      localCount: item.count,
+      cloudCount: cloudPull?.byTitle[key]?.count ?? 0,
+    });
+  }
+  if (cloudPull) {
+    for (const [key, cItem] of Object.entries(cloudPull.byTitle)) {
+      if (!titleUnionMap.has(key)) {
+        titleUnionMap.set(key, {
+          item: { ...cItem, count: 0 },
+          localCount: 0,
+          cloudCount: cItem.count,
+        });
+      }
+    }
+  }
+  const sortedTitles = Array.from(titleUnionMap.values()).sort((a, b) => {
+    const ra = RARITY_ORDER.indexOf(a.item.rarity);
+    const rb = RARITY_ORDER.indexOf(b.item.rarity);
     if (ra !== rb) return ra - rb;
-    return b.count - a.count;
+    if (b.localCount !== a.localCount) return b.localCount - a.localCount;
+    return b.cloudCount - a.cloudCount;
   });
 
   return (
@@ -215,6 +242,8 @@ export function PullTab() {
             </div>
           </div>
 
+          <CloudStatsBar scope="pull" />
+
           <div class="lsb-muted lsb-num">
             累计 <strong>{derived.totalBatches}</strong> 次百连（<strong>{formatNumber(derived.totalPulls)}</strong> 抽）·
             出货 <strong>{formatHits(derived.totalHits)}</strong> 次 / 共获{' '}
@@ -228,21 +257,39 @@ export function PullTab() {
               { key: 'ssr:富可敌国', label: '💰 富可敌国', rarity: 'ssr' as const },
             ].map((feat) => {
               const count = stats.byTitle[feat.key]?.count ?? 0;
-              const pct = derived.totalHits > 0 ? ((count / derived.totalHits) * 100).toFixed(2) : '0.00';
+              const localPct = derived.totalHits > 0 ? (count / derived.totalHits) * 100 : 0;
+              const cloudCount = cloudPull?.byTitle[feat.key]?.count ?? 0;
+              const cloudPct = cloudPull ? (cloudCount / cloudPull.totalHits) * 100 : null;
+              const cmp =
+                cloudPct !== null && derived.totalHits > 0
+                  ? compareProbabilities(localPct, cloudPct)
+                  : null;
               return (
                 <div class="lsb-stat-box highlight" key={feat.key}>
                   <div class="lsb-stat-label">
                     <span class={`lsb-rarity ${feat.rarity}`}>{feat.label}</span>
                   </div>
                   <div class="lsb-stat-val">{formatNumber(count)} 张</div>
-                  <div class="lsb-muted lsb-num">{pct}%</div>
+                  <div class="lsb-muted lsb-num">{localPct.toFixed(2)}%</div>
+                  {cloudPct !== null && (
+                    <div class="lsb-stat-cloud">
+                      <span>云 {cloudPct.toFixed(2)}%</span>
+                      {cmp && <ProbDiffBadge comparison={cmp} />}
+                    </div>
+                  )}
                 </div>
               );
             })}
             {(['ssr', 'sr', 'r', 'n'] as const).map((rarity) => {
               const cards = derived.byRarityCards[rarity] ?? 0;
               const hits = derived.byRarityHits[rarity] ?? 0;
-              const hitPct = derived.totalHits > 0 ? ((hits / derived.totalHits) * 100).toFixed(2) : '0.00';
+              const localPct = derived.totalHits > 0 ? (hits / derived.totalHits) * 100 : 0;
+              const cloudHits = cloudPull?.byRarityHits[rarity] ?? 0;
+              const cloudPct = cloudPull ? (cloudHits / cloudPull.totalHits) * 100 : null;
+              const cmp =
+                cloudPct !== null && derived.totalHits > 0
+                  ? compareProbabilities(localPct, cloudPct)
+                  : null;
               return (
                 <div class="lsb-stat-box" key={rarity}>
                   <div class="lsb-stat-label">
@@ -251,7 +298,13 @@ export function PullTab() {
                     </span>
                   </div>
                   <div class="lsb-stat-val">{formatHits(hits)} 次</div>
-                  <div class="lsb-muted lsb-num">{hitPct}%</div>
+                  <div class="lsb-muted lsb-num">{localPct.toFixed(2)}%</div>
+                  {cloudPct !== null && (
+                    <div class="lsb-stat-cloud">
+                      <span>云 {cloudPct.toFixed(2)}%</span>
+                      {cmp && <ProbDiffBadge comparison={cmp} />}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -265,21 +318,28 @@ export function PullTab() {
                   <th>称号</th>
                   <th>出货次数</th>
                   <th>获得张数</th>
-                  <th>出货占比</th>
+                  <th>我的占比</th>
+                  <th>云端概率</th>
+                  <th>对比差值</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={5} class="lsb-muted">
+                    <td colSpan={7} class="lsb-muted">
                       暂无抽卡统计数据
                     </td>
                   </tr>
                 ) : (
-                  sortedTitles.map((item) => {
-                    const hits = calcHitsFromCards(item.rarity, item.count);
-                    const pct =
-                      derived.totalHits > 0 ? `${((hits / derived.totalHits) * 100).toFixed(2)}%` : '-';
+                  sortedTitles.map(({ item, localCount, cloudCount }) => {
+                    const hits = calcHitsFromCards(item.rarity, localCount);
+                    const localPct = derived.totalHits > 0 ? (hits / derived.totalHits) * 100 : null;
+                    const cloudHits = calcHitsFromCards(item.rarity, cloudCount);
+                    const cloudPct = cloudPull ? (cloudHits / cloudPull.totalHits) * 100 : null;
+                    const cmp =
+                      localPct !== null && cloudPct !== null
+                        ? compareProbabilities(localPct, cloudPct)
+                        : null;
                     return (
                       <tr key={`${item.rarity}:${item.name}`}>
                         <td>
@@ -289,8 +349,14 @@ export function PullTab() {
                           {item.icon} {item.name}
                         </td>
                         <td>{formatHits(hits)}</td>
-                        <td>{formatNumber(item.count)}</td>
-                        <td>{pct}</td>
+                        <td>{formatNumber(localCount)}</td>
+                        <td>{localPct !== null ? `${localPct.toFixed(2)}%` : '-'}</td>
+                        <td class="lsb-muted">
+                          {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
+                        </td>
+                        <td>
+                          <ProbDiffBadge comparison={cmp} />
+                        </td>
                       </tr>
                     );
                   })

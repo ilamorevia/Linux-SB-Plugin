@@ -36,6 +36,9 @@ const repoUrl = `https://github.com/${githubRepo}`;
 const releaseDownloadBase = `${repoUrl}/releases/latest/download`;
 
 export default defineConfig({
+  define: {
+    __GITHUB_REPO__: JSON.stringify(githubRepo),
+  },
   plugins: [
     monkey({
       entry: 'src/main.ts',
@@ -52,7 +55,8 @@ export default defineConfig({
         downloadURL: `${releaseDownloadBase}/linux-sb-plugin.user.js`,
         updateURL: `${releaseDownloadBase}/linux-sb-plugin.meta.js`,
         match: ['https://linux.sb/*'],
-        grant: ['GM_getValue', 'GM_setValue', 'GM_deleteValue'],
+        grant: ['GM_getValue', 'GM_setValue', 'GM_deleteValue', 'GM_xmlhttpRequest'],
+        connect: ['raw.githubusercontent.com', 'cdn.jsdelivr.net'],
         'run-at': 'document-end',
       },
       build: {

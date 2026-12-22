@@ -1,0 +1,109 @@
+name: Aggregate Community Stats
+
+on:
+  issues:
+    types: [opened, labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: stats-data-aggregation
+  cancel-in-progress: false
+
+jobs:
+  aggregate:
+    name: Validate & Aggregate Community Probabilities
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'stats-upload') ||
+      startsWith(github.event.issue.title, '[stats-upload]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main scripts
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare stats-data branch
+        shell: bash
+        run: |
+          mkdir -p _stats_data
+          cd _stats_data
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin stats-data >/dev/null 2>&1; then
+            git fetch origin stats-data --depth=1
+            git checkout -B stats-data origin/stats-data
+          else
+            git checkout --orphan stats-data
+          fi
+
+      - name: Initialize or rebuild stats-data
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          node repo/scripts/aggregate-stats.mjs --init _stats_data
+          echo '{"status":"accepted"}' > _stats_result.json
+
+      - name: Validate & merge issue stats delta
+        if: github.event_name == 'issues'
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          node repo/scripts/aggregate-stats.mjs --process-issue _stats_data --result _stats_result.json
+
+      - name: Commit & push updated community-stats.json
+        shell: bash
+        run: |
+          STATUS=$(node -p "JSON.parse(require('fs').readFileSync('_stats_result.json','utf8')).status")
+          if [ "$STATUS" != "accepted" ]; then
+            echo "Skipping push (status=$STATUS)"
+            exit 0
+          fi
+          cd _stats_data
+          git add ledger.json community-stats.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          if [ "${{ github.event_name }}" = "issues" ]; then
+            git commit -m "chore: 汇总统计增量 #${{ github.event.issue.number }}"
+          else
+            git commit -m "chore: 初始化或重建云端概率统计数据"
+          fi
+          git push origin stats-data
+
+      - name: Comment & close stats-upload issue
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const res = JSON.parse(fs.readFileSync('_stats_result.json', 'utf8'));
+            const issue_number = context.issue.number;
+            const { owner, repo } = context.repo;
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number,
+              body: res.comment,
+            });
+            await github.rest.issues.update({
+              owner,
+              repo,
+              issue_number,
+              state: 'closed',
+              state_reason: res.status === 'rejected' ? 'not_planned' : 'completed',
+            });

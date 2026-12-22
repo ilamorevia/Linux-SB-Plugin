@@ -976,4 +976,70 @@ table.lsb-table tr.dimmed {
 .lsb-log-item.success { color: var(--lsb-success); }
 .lsb-log-item.dryrun { color: var(--lsb-dry); }
 .lsb-log-item.info { color: var(--lsb-text-secondary); }
+
+/* Soft Probability Comparison Badges & Cloud Stats Bar */
+.lsb-prob-diff {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lsb-prob-diff.high {
+  background: rgba(52, 199, 89, 0.11);
+  color: #248a3d;
+}
+.lsb-prob-diff.low {
+  background: rgba(255, 59, 48, 0.09);
+  color: #c9342c;
+}
+.lsb-prob-diff.neutral {
+  background: rgba(142, 142, 147, 0.11);
+  color: var(--lsb-text-secondary);
+}
+.theme-dark .lsb-prob-diff.high {
+  background: rgba(48, 209, 88, 0.15);
+  color: #5cd67d;
+}
+.theme-dark .lsb-prob-diff.low {
+  background: rgba(255, 69, 58, 0.15);
+  color: #ff7a72;
+}
+.theme-dark .lsb-prob-diff.neutral {
+  background: rgba(152, 152, 157, 0.16);
+  color: var(--lsb-text-secondary);
+}
+.lsb-cloud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--lsb-fill);
+  font-size: 12px;
+}
+.lsb-cloud-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--lsb-accent-soft);
+  font-size: 12px;
+}
+.lsb-stat-cloud {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  color: var(--lsb-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 `;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
+import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalForgeTask, stopGlobalTask } from '../globalTasks';
 import { buildForgeTierPlan, exportForgeStatsToCsv } from '../logic';
@@ -10,7 +11,9 @@ import {
   RARITY_LABELS,
   type ForgeSourceRarity,
   type ForgeTierPlanSummary,
+  type PulledTitleCount,
 } from '../types';
+import { CloudStatsBar, ProbDiffBadge } from './CloudStatsBar';
 
 export function ForgeTab() {
   const [, setTick] = useState(0);
@@ -141,7 +144,35 @@ export function ForgeTab() {
   const activeTierRule = FORGE_RULES[statsTier];
   const activeTierStats = forgeStats.tiers[statsTier];
   const activeTierDenom = activeTierStats.totalProduced || activeTierStats.totalForges;
-  const activeTierTitles = Object.values(activeTierStats.byTitle).sort((a, b) => b.count - a.count);
+  const community = gachaStore.getCommunityStats();
+  const cloudTierStats = community?.forge.tiers[statsTier] ?? null;
+  const cloudTierDenom = cloudTierStats
+    ? cloudTierStats.totalProduced || cloudTierStats.totalForges
+    : 0;
+
+  const forgeTitleUnion = new Map<string, { item: PulledTitleCount; localCount: number; cloudCount: number }>();
+  for (const item of Object.values(activeTierStats.byTitle)) {
+    forgeTitleUnion.set(item.name, {
+      item,
+      localCount: item.count,
+      cloudCount: cloudTierStats?.byTitle[item.name]?.count ?? 0,
+    });
+  }
+  if (cloudTierStats) {
+    for (const cItem of Object.values(cloudTierStats.byTitle)) {
+      if (!forgeTitleUnion.has(cItem.name)) {
+        forgeTitleUnion.set(cItem.name, {
+          item: { ...cItem, count: 0 },
+          localCount: 0,
+          cloudCount: cItem.count,
+        });
+      }
+    }
+  }
+  const activeTierTitles = Array.from(forgeTitleUnion.values()).sort((a, b) => {
+    if (b.localCount !== a.localCount) return b.localCount - a.localCount;
+    return b.cloudCount - a.cloudCount;
+  });
 
   return (
     <div class="lsb-tab-shell">
@@ -330,27 +361,36 @@ export function ForgeTab() {
             </div>
           </div>
 
+          <CloudStatsBar scope="forge" />
+
           <div class="lsb-segmented compact">
             {FORGE_TIER_ORDER.map((tier) => {
               const rule = FORGE_RULES[tier];
               const count = forgeStats.tiers[tier].totalForges;
+              const cloudCnt = community?.forge.tiers[tier]?.totalForges ?? 0;
               return (
                 <button
                   key={tier}
                   class={`lsb-seg-btn ${statsTier === tier ? 'active' : ''}`}
                   onClick={() => setStatsTier(tier)}
                 >
-                  {rule.sourceCode}×{rule.cost}→{rule.targetCode} ({formatNumber(count)})
+                  {rule.sourceCode}×{rule.cost}→{rule.targetCode} ({formatNumber(count)}
+                  {cloudCnt > 0 ? ` / 云${formatNumber(cloudCnt)}` : ''})
                 </button>
               );
             })}
           </div>
 
           <div class="lsb-muted lsb-num">
-            {activeTierRule.sourceCode} × {activeTierRule.cost} → {activeTierRule.targetCode}：累计合成{' '}
-            <strong>{formatNumber(activeTierStats.totalForges)}</strong> 次 · 消耗{' '}
-            <strong>{formatNumber(activeTierStats.totalConsumed)}</strong> 个 {activeTierRule.sourceCode} · 已统计产出{' '}
-            <strong>{formatNumber(activeTierStats.totalProduced)}</strong> 个 {activeTierRule.targetCode}
+            {activeTierRule.sourceCode} × {activeTierRule.cost} → {activeTierRule.targetCode}：本地累计{' '}
+            <strong>{formatNumber(activeTierStats.totalForges)}</strong> 次（产出{' '}
+            <strong>{formatNumber(activeTierStats.totalProduced)}</strong>）
+            {cloudTierStats && cloudTierStats.totalForges > 0 && (
+              <>
+                {' '}
+                · 云端累计 <strong>{formatNumber(cloudTierStats.totalForges)}</strong> 次
+              </>
+            )}
           </div>
 
           <div class="lsb-table-wrap">
@@ -359,20 +399,27 @@ export function ForgeTab() {
                 <tr>
                   <th>目标稀有度</th>
                   <th>产出称号</th>
-                  <th>累计数量</th>
-                  <th>实测概率</th>
+                  <th>本地数量</th>
+                  <th>我的概率</th>
+                  <th>云端概率</th>
+                  <th>对比差值</th>
                 </tr>
               </thead>
               <tbody>
                 {activeTierTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={4} class="lsb-muted">
-                      该档位暂无实盘熔炼统计记录（每次实盘熔炼会自动按档累计）
+                    <td colSpan={6} class="lsb-muted">
+                      该档位暂无熔炼统计记录（实盘熔炼会自动按档累计，也可点击「同步云端」查看全服概率）
                     </td>
                   </tr>
                 ) : (
-                  activeTierTitles.map((item) => {
-                    const pct = activeTierDenom > 0 ? `${((item.count / activeTierDenom) * 100).toFixed(2)}%` : '0.00%';
+                  activeTierTitles.map(({ item, localCount, cloudCount }) => {
+                    const localPct = activeTierDenom > 0 ? (localCount / activeTierDenom) * 100 : null;
+                    const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
+                    const cmp =
+                      localPct !== null && cloudPct !== null
+                        ? compareProbabilities(localPct, cloudPct)
+                        : null;
                     return (
                       <tr key={item.name}>
                         <td>
@@ -381,9 +428,15 @@ export function ForgeTab() {
                         <td>
                           {item.icon} {item.name}
                         </td>
-                        <td>{formatNumber(item.count)}</td>
+                        <td>{formatNumber(localCount)}</td>
                         <td>
-                          <strong>{pct}</strong>
+                          <strong>{localPct !== null ? `${localPct.toFixed(2)}%` : '-'}</strong>
+                        </td>
+                        <td class="lsb-muted">
+                          {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
+                        </td>
+                        <td>
+                          <ProbDiffBadge comparison={cmp} />
                         </td>
                       </tr>
                     );

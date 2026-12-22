@@ -151,6 +151,73 @@ export interface ForgeStatsRecord {
   updatedAt: number;
 }
 
+export interface CommunityPullStats {
+  totalBatches: number;
+  totalPulls: number;
+  totalCards: number;
+  totalHits: number;
+  byRarityCards: Record<Rarity, number>;
+  byRarityHits: Record<Rarity, number>;
+  byTitle: Record<string, PulledTitleCount>;
+}
+
+export interface CommunityForgeStats {
+  tiers: Record<ForgeSourceRarity, ForgeTierHistoryStats>;
+}
+
+export interface CommunityStatsSnapshot {
+  schemaVersion: 1;
+  updatedAt: string;
+  updatedAtMs: number;
+  contributorCount: number;
+  batchCount: number;
+  recentBatchIds: string[];
+  pull: CommunityPullStats;
+  forge: CommunityForgeStats;
+}
+
+export interface CloudPullDelta {
+  totalBatches: number;
+  totalPulls: number;
+  byTitle: Record<string, PulledTitleCount>;
+}
+
+export interface CloudForgeDelta {
+  tiers: Record<ForgeSourceRarity, ForgeTierHistoryStats>;
+}
+
+export interface CloudStatsDeltaPayload {
+  schemaVersion: 1;
+  batchId: string;
+  contributorId: string;
+  pullDelta: CloudPullDelta | null;
+  forgeDelta: CloudForgeDelta | null;
+}
+
+export interface CloudUploadBaseline {
+  uploadSeq: number;
+  pull: PullStatsRecord;
+  forge: ForgeStatsRecord;
+  lastUploadedAt: number | null;
+}
+
+export interface PendingCloudUpload {
+  payload: CloudStatsDeltaPayload;
+  targetPullBaseline: PullStatsRecord;
+  targetForgeBaseline: ForgeStatsRecord;
+  addedPulls: number;
+  addedForges: number;
+  createdAt: number;
+}
+
+export interface ProbabilityComparison {
+  localPct: number;
+  cloudPct: number;
+  diffPct: number;
+  tone: 'high' | 'low' | 'neutral';
+  diffText: string;
+}
+
 export interface RecycleItem extends TitleBadgeInfo {
   titleId: number;
   checkboxValue?: string;

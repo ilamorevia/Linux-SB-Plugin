@@ -1,5 +1,13 @@
 import { appRuntime } from '../../core/runtime';
 import { formatNumber, uid } from '../../core/utils';
+import {
+  confirmPendingCloudUpload,
+  discardPendingCloudUpload,
+  loadCachedCommunityStats,
+  loadPendingUpload,
+  preparePendingCloudUpload,
+  syncCommunityStatsFromGithub,
+} from './cloudStats';
 import { createEmptyForgeStats, createEmptyPullStats } from './logic';
 import { loadPersistedMonitorSession, savePersistedMonitorSession } from './monitorLease';
 import { GachaService } from './service';
@@ -18,6 +26,7 @@ import type {
   AutoMonitorEvent,
   AutoMonitorRuntimeState,
   AutoMonitorTitleSnapshot,
+  CommunityStatsSnapshot,
   ForgeMaterialItem,
   ForgeRunResult,
   ForgeSourceRarity,
@@ -25,6 +34,7 @@ import type {
   GachaConfig,
   MarketOrderRecord,
   MyListing,
+  PendingCloudUpload,
   ProfileTitleItem,
   PublishableTitle,
   PullStatsRecord,
@@ -68,6 +78,9 @@ export class GachaStore {
   private profileLoaded = false;
   private profileItems: ProfileTitleItem[] = [];
 
+  private communityStats: CommunityStatsSnapshot | null = null;
+  private pendingCloudUpload: PendingCloudUpload | null = null;
+
   private autoMonitor: AutoMonitorRuntimeState = {
     running: false,
     paused: false,
@@ -91,6 +104,8 @@ export class GachaStore {
     this.historyStats = loadPullStats();
     this.sessionStats = loadPersistedPullSessionStats();
     this.forgeStats = loadForgeStats();
+    this.communityStats = loadCachedCommunityStats();
+    this.pendingCloudUpload = loadPendingUpload();
 
     const savedMonitor = loadPersistedMonitorSession();
     this.autoMonitor = {
@@ -475,6 +490,48 @@ export class GachaStore {
       appRuntime.setStatusSummary(`当前积分 ${formatNumber(balance)}`);
     }
     this.emit();
+  }
+
+  // Cloud community probability stats & incremental upload state
+  getCommunityStats(): CommunityStatsSnapshot | null {
+    return this.communityStats;
+  }
+
+  getPendingCloudUpload(): PendingCloudUpload | null {
+    return this.pendingCloudUpload;
+  }
+
+  prepareCloudUpload(): PendingCloudUpload | null {
+    const pending = preparePendingCloudUpload(this.historyStats, this.forgeStats);
+    this.pendingCloudUpload = pending;
+    this.emit();
+    return pending;
+  }
+
+  confirmCloudUpload(): void {
+    confirmPendingCloudUpload();
+    this.pendingCloudUpload = null;
+    this.emit();
+  }
+
+  discardCloudUpload(): void {
+    discardPendingCloudUpload();
+    this.pendingCloudUpload = null;
+    this.emit();
+  }
+
+  async syncCommunityStats(): Promise<{
+    snapshot: CommunityStatsSnapshot;
+    autoConfirmedBatchId: string | null;
+  }> {
+    const res = await syncCommunityStatsFromGithub();
+    this.communityStats = res.snapshot;
+    this.pendingCloudUpload = loadPendingUpload();
+    this.emit();
+    return {
+      snapshot: res.snapshot,
+      autoConfirmedBatchId: res.autoConfirmedBatchId,
+    };
   }
 
   exportData(): unknown {
