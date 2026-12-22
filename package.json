@@ -1,6 +1,6 @@
 {
   "name": "linux-sb-plugin",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Modular Tampermonkey/Violentmonkey userscript assistant for https://linux.sb (starting with the Gacha title system).",
   "type": "module",
