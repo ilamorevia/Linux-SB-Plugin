@@ -43,6 +43,16 @@ export const MARKET_DURATION_OPTIONS = [
   { hours: 168, label: '7 天' },
 ] as const;
 
+export const OFFICIAL_SSR_TITLES: ReadonlyArray<{ name: string; icon: string; rarity: 'ssr' }> = [
+  { name: '欧皇', icon: '🍀', rarity: 'ssr' },
+  { name: '氪金大佬', icon: '💎', rarity: 'ssr' },
+  { name: '传说之龙', icon: '🐉', rarity: 'ssr' },
+  { name: '全站偶像', icon: '💋', rarity: 'ssr' },
+  { name: '管理员之友', icon: '👑', rarity: 'ssr' },
+  { name: '隐藏大佬', icon: '🕶️', rarity: 'ssr' },
+  { name: '富可敌国', icon: '💰', rarity: 'ssr' },
+];
+
 export interface TitleBadgeInfo {
   name: string;
   icon: string;
@@ -293,6 +303,60 @@ export interface PullStatsRecord {
   updatedAt: number;
 }
 
+export interface AutoMarketTitleRule {
+  enabled: boolean;
+  /** Minimum listing price when auto-repricing (0 = disable reprice) */
+  floorPrice: number;
+  /** Maximum buy price when auto-sniping (0 = disable auto-buy) */
+  buyMaxPrice: number;
+  /** Max quantity to buy for this title per monitor session (0 = unlimited) */
+  maxBuyQty: number;
+}
+
+export interface AutoMarketSettings {
+  intervalMinSec: number;
+  intervalMaxSec: number;
+  repriceDelta: number;
+  ignoreSmallQty: number;
+  repriceCooldownSec: number;
+  mergeBagOnReprice: boolean;
+  minBalance: number;
+  sessionBuyBudget: number;
+  rules: Record<string, AutoMarketTitleRule>;
+}
+
+export interface AutoMonitorEvent {
+  id: string;
+  timestamp: number;
+  level: 'info' | 'success' | 'warn' | 'error' | 'dryrun';
+  message: string;
+}
+
+export interface AutoMonitorTitleSnapshot {
+  name: string;
+  mode: 'idle' | 'reprice' | 'buy' | 'cooldown';
+  myPrice: number | null;
+  myRemaining: number;
+  marketFloor: number | null;
+  effectiveFloor: number | null;
+  lastActionNote: string;
+  updatedAt: number;
+}
+
+export interface AutoMonitorRuntimeState {
+  running: boolean;
+  round: number;
+  repriceCount: number;
+  buyOrderCount: number;
+  buyTotalQty: number;
+  buyTotalSpent: number;
+  boughtByTitle: Record<string, number>;
+  lastRepriceAt: Record<string, number>;
+  snapshots: Record<string, AutoMonitorTitleSnapshot>;
+  events: AutoMonitorEvent[];
+  lastRoundAt: number | null;
+}
+
 export interface GachaConfig {
   pullBatches: number;
   pullMinBalance: number;
@@ -313,4 +377,5 @@ export interface GachaConfig {
   marketPriceDelta: number;
   marketUpdateRelist: boolean;
   marketMinPrices: Record<string, number>;
+  autoMarket: AutoMarketSettings;
 }

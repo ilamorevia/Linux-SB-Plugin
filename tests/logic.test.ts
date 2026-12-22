@@ -11,16 +11,19 @@ import {
   createEmptyForgeStats,
   createEmptyPullStats,
   detectUndercutListings,
+  evaluateAutoReprice,
   evaluatePublishWarnings,
   exportForgeStatsToCsv,
   exportMarketOrdersToCsv,
   exportPullStatsToCsv,
+  findEffectiveCompetitorFloor,
   getSsrKeepCount,
   groupActiveSsrListingsByTitle,
   isUrInstanceProtected,
   makeUrProtectKey,
   mergeForgeOutcomeIntoStats,
   mergePullIntoStats,
+  planAutoBuyOrders,
   splitPublishQuantity,
   suggestListingPrice,
   summarizeMarketOrders,
@@ -439,5 +442,98 @@ describe('recycle & market pricing logic', () => {
 
     expect(splitPublishQuantity(1250)).toEqual([1000, 250]);
     expect(splitPublishQuantity(0)).toEqual([]);
+  });
+
+  it('filters small bait listings and evaluates auto-reprice with floor guard and cooldown', () => {
+    const market: MarketListing[] = [
+      { listingId: '10', name: '传说之龙', icon: '🐉', rarity: 'ssr', unitPrice: 400, remaining: 1, timeLeft: '1d', isOwn: false },
+      { listingId: '11', name: '传说之龙', icon: '🐉', rarity: 'ssr', unitPrice: 480, remaining: 10, timeLeft: '1d', isOwn: false },
+      { listingId: '12', name: '传说之龙', icon: '🐉', rarity: 'ssr', unitPrice: 500, remaining: 20, timeLeft: '1d', isOwn: true },
+    ];
+
+    // Without small-qty filter: raw floor is 400
+    const noFilter = findEffectiveCompetitorFloor(market, '传说之龙', 'ssr', 0);
+    expect(noFilter.rawFloor).toBe(400);
+    expect(noFilter.effectiveFloor).toBe(400);
+
+    // Ignoring small bait listings (< 5 copies): skips 400×1 and picks 480×10
+    const filtered = findEffectiveCompetitorFloor(market, '传说之龙', 'ssr', 5);
+    expect(filtered.rawFloor).toBe(400);
+    expect(filtered.effectiveFloor).toBe(480);
+
+    // Undercut above floor (450): reprices to 480 - 1 = 479
+    const reprice = evaluateAutoReprice({
+      myLowestPrice: 500,
+      effectiveCompetitorFloor: 480,
+      floorPrice: 450,
+      repriceDelta: 1,
+      cooldownSec: 60,
+      now: 100_000,
+    });
+    expect(reprice.shouldReprice).toBe(true);
+    expect(reprice.targetPrice).toBe(479);
+
+    // Competitor drops below floorPrice (400 < 450): holds firm, never undercuts floor
+    const belowFloor = evaluateAutoReprice({
+      myLowestPrice: 500,
+      effectiveCompetitorFloor: 400,
+      floorPrice: 450,
+      repriceDelta: 1,
+      cooldownSec: 60,
+      now: 100_000,
+    });
+    expect(belowFloor.shouldReprice).toBe(false);
+
+    // Within cooldown window: skips reprice
+    const cooled = evaluateAutoReprice({
+      myLowestPrice: 500,
+      effectiveCompetitorFloor: 480,
+      floorPrice: 450,
+      repriceDelta: 1,
+      lastRepriceAt: 80_000,
+      cooldownSec: 60,
+      now: 100_000,
+    });
+    expect(cooled.shouldReprice).toBe(false);
+    expect(cooled.inCooldown).toBe(true);
+  });
+
+  it('plans sequential auto-buy orders respecting minBalance, session budget, and per-title qty cap', () => {
+    const competitors: MarketListing[] = [
+      { listingId: '101', name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 200, remaining: 3, timeLeft: '1d', isOwn: false },
+      { listingId: '102', name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 210, remaining: 5, timeLeft: '1d', isOwn: false },
+      { listingId: '103', name: '欧皇', icon: '🍀', rarity: 'ssr', unitPrice: 230, remaining: 10, timeLeft: '1d', isOwn: false },
+    ];
+
+    // buyMaxPrice = 215 -> qualifies #101 (3 @ 200 = 600) and #102 (5 @ 210 = 1050)
+    // currentBalance = 2000, minBalance = 1000 -> spendable = 1000 => buys 3 from #101 (600) + 1 from #102 (210) = 810
+    const planByBalance = planAutoBuyOrders({
+      sortedCompetitors: competitors,
+      buyMaxPrice: 215,
+      currentBalance: 2000,
+      minBalance: 1000,
+      sessionBuyBudget: 0,
+      sessionSpentSoFar: 0,
+      titleMaxBuyQty: 0,
+      titleBoughtSoFar: 0,
+    });
+    expect(planByBalance.items).toHaveLength(2);
+    expect(planByBalance.items[0].buyQty).toBe(3);
+    expect(planByBalance.items[1].buyQty).toBe(1);
+    expect(planByBalance.totalCost).toBe(810);
+
+    // Enforces per-title maxBuyQty = 4 (already bought 2 => can only buy 2 more)
+    const planByQty = planAutoBuyOrders({
+      sortedCompetitors: competitors,
+      buyMaxPrice: 215,
+      currentBalance: 50_000,
+      minBalance: 0,
+      sessionBuyBudget: 5000,
+      sessionSpentSoFar: 0,
+      titleMaxBuyQty: 4,
+      titleBoughtSoFar: 2,
+    });
+    expect(planByQty.totalQty).toBe(2);
+    expect(planByQty.totalCost).toBe(400);
   });
 });

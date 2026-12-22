@@ -834,3 +834,201 @@ export function exportMarketOrdersToCsv(orders: MarketOrderRecord[]): string {
   );
   return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
 }
+
+export interface CompetitorFloorResult {
+  rawFloor: number | null;
+  effectiveFloor: number | null;
+  sortedCompetitors: MarketListing[];
+}
+
+/**
+ * Find the lowest competitor listing price and the effective competitor price
+ * after ignoring leading small bait listings totaling less than `ignoreSmallQty`.
+ */
+export function findEffectiveCompetitorFloor(
+  listings: MarketListing[],
+  titleName: string,
+  rarity: Rarity,
+  ignoreSmallQty = 0,
+): CompetitorFloorResult {
+  const sortedCompetitors = listings
+    .filter((l) => !l.isOwn && l.name === titleName && l.rarity === rarity && l.unitPrice > 0 && l.remaining > 0)
+    .sort((a, b) => a.unitPrice - b.unitPrice);
+
+  if (sortedCompetitors.length === 0) {
+    return { rawFloor: null, effectiveFloor: null, sortedCompetitors };
+  }
+
+  const rawFloor = sortedCompetitors[0].unitPrice;
+  const threshold = Math.max(0, Math.floor(ignoreSmallQty));
+  if (threshold <= 1) {
+    return { rawFloor, effectiveFloor: rawFloor, sortedCompetitors };
+  }
+
+  let cumulative = 0;
+  for (const item of sortedCompetitors) {
+    cumulative += item.remaining;
+    if (cumulative >= threshold) {
+      return { rawFloor, effectiveFloor: item.unitPrice, sortedCompetitors };
+    }
+  }
+
+  return { rawFloor, effectiveFloor: null, sortedCompetitors };
+}
+
+export interface AutoRepriceDecision {
+  shouldReprice: boolean;
+  targetPrice: number | null;
+  inCooldown: boolean;
+  reason: string;
+}
+
+export function evaluateAutoReprice(params: {
+  myLowestPrice: number;
+  effectiveCompetitorFloor: number | null;
+  floorPrice: number;
+  repriceDelta: number;
+  lastRepriceAt?: number;
+  cooldownSec: number;
+  now?: number;
+}): AutoRepriceDecision {
+  const {
+    myLowestPrice,
+    effectiveCompetitorFloor,
+    floorPrice,
+    repriceDelta,
+    lastRepriceAt,
+    cooldownSec,
+    now = Date.now(),
+  } = params;
+
+  if (!floorPrice || floorPrice <= 0) {
+    return { shouldReprice: false, targetPrice: null, inCooldown: false, reason: '未设置底板价，仅观察' };
+  }
+  if (effectiveCompetitorFloor === null) {
+    return { shouldReprice: false, targetPrice: null, inCooldown: false, reason: '无有效竞争对手挂单' };
+  }
+  if (effectiveCompetitorFloor >= myLowestPrice) {
+    return { shouldReprice: false, targetPrice: null, inCooldown: false, reason: '当前我方价格最优' };
+  }
+  if (effectiveCompetitorFloor < floorPrice) {
+    return {
+      shouldReprice: false,
+      targetPrice: null,
+      inCooldown: false,
+      reason: `对手价 ${effectiveCompetitorFloor} 跌破底板价 ${floorPrice}，死守不跟`,
+    };
+  }
+
+  const safeCooldownMs = Math.max(0, Math.floor(cooldownSec)) * 1000;
+  if (safeCooldownMs > 0 && lastRepriceAt && now - lastRepriceAt < safeCooldownMs) {
+    const leftSec = Math.ceil((safeCooldownMs - (now - lastRepriceAt)) / 1000);
+    return {
+      shouldReprice: false,
+      targetPrice: null,
+      inCooldown: true,
+      reason: `调价冷却中（剩 ${leftSec}s）`,
+    };
+  }
+
+  const delta = Math.max(0, Math.floor(repriceDelta));
+  const targetPrice = Math.max(floorPrice, Math.min(MARKET_MAX_PRICE, effectiveCompetitorFloor - delta));
+  if (targetPrice >= myLowestPrice) {
+    return {
+      shouldReprice: false,
+      targetPrice: null,
+      inCooldown: false,
+      reason: `已贴近底板价 ${floorPrice}，无需调整`,
+    };
+  }
+
+  return {
+    shouldReprice: true,
+    targetPrice,
+    inCooldown: false,
+    reason: `被压价（对手有效价 ${effectiveCompetitorFloor}），调整至 ${targetPrice}`,
+  };
+}
+
+export interface AutoBuyPlanItem {
+  listing: MarketListing;
+  buyQty: number;
+  cost: number;
+}
+
+export function planAutoBuyOrders(params: {
+  sortedCompetitors: MarketListing[];
+  buyMaxPrice: number;
+  currentBalance: number | null;
+  minBalance: number;
+  sessionBuyBudget: number;
+  sessionSpentSoFar: number;
+  titleMaxBuyQty: number;
+  titleBoughtSoFar: number;
+}): {
+  items: AutoBuyPlanItem[];
+  totalQty: number;
+  totalCost: number;
+  stoppedReason: string | null;
+} {
+  const {
+    sortedCompetitors,
+    buyMaxPrice,
+    currentBalance,
+    minBalance,
+    sessionBuyBudget,
+    sessionSpentSoFar,
+    titleMaxBuyQty,
+    titleBoughtSoFar,
+  } = params;
+
+  if (!buyMaxPrice || buyMaxPrice <= 0) {
+    return { items: [], totalQty: 0, totalCost: 0, stoppedReason: '未设置抄底价' };
+  }
+
+  const qualifying = sortedCompetitors.filter(
+    (l) => !l.isOwn && Boolean(l.listingId) && l.remaining > 0 && l.unitPrice > 0 && l.unitPrice <= buyMaxPrice,
+  );
+  if (qualifying.length === 0) {
+    return { items: [], totalQty: 0, totalCost: 0, stoppedReason: null };
+  }
+
+  let balanceLeft =
+    currentBalance !== null ? Math.max(0, currentBalance - Math.max(0, Math.floor(minBalance))) : Infinity;
+  let budgetLeft =
+    sessionBuyBudget > 0 ? Math.max(0, Math.floor(sessionBuyBudget) - Math.max(0, sessionSpentSoFar)) : Infinity;
+  let qtyCapLeft =
+    titleMaxBuyQty > 0 ? Math.max(0, Math.floor(titleMaxBuyQty) - Math.max(0, titleBoughtSoFar)) : Infinity;
+
+  const items: AutoBuyPlanItem[] = [];
+  let totalQty = 0;
+  let totalCost = 0;
+  let stoppedReason: string | null = null;
+
+  for (const listing of qualifying) {
+    if (qtyCapLeft <= 0) {
+      stoppedReason = '已达该称号本次抄底数量上限';
+      break;
+    }
+    const spendCap = Math.min(balanceLeft, budgetLeft);
+    const maxBySpend = Number.isFinite(spendCap) ? Math.floor(spendCap / listing.unitPrice) : listing.remaining;
+    if (maxBySpend <= 0) {
+      stoppedReason =
+        balanceLeft <= budgetLeft ? '触发全局积分保底余额限制' : '已达本次启动累计买入预算上限';
+      break;
+    }
+
+    const buyQty = Math.min(listing.remaining, maxBySpend, qtyCapLeft);
+    if (buyQty <= 0) break;
+
+    const cost = buyQty * listing.unitPrice;
+    items.push({ listing, buyQty, cost });
+    totalQty += buyQty;
+    totalCost += cost;
+    if (Number.isFinite(balanceLeft)) balanceLeft -= cost;
+    if (Number.isFinite(budgetLeft)) budgetLeft -= cost;
+    if (Number.isFinite(qtyCapLeft)) qtyCapLeft -= buyQty;
+  }
+
+  return { items, totalQty, totalCost, stoppedReason };
+}

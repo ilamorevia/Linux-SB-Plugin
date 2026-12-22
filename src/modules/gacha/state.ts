@@ -1,10 +1,22 @@
 import { readStorage, writeStorage } from '../../core/storage';
 import { createEmptyForgeStats, createEmptyPullStats } from './logic';
-import type { ForgeStatsRecord, GachaConfig, PullStatsRecord } from './types';
+import type { AutoMarketSettings, ForgeStatsRecord, GachaConfig, PullStatsRecord } from './types';
 
 const CONFIG_KEY = 'gacha_config';
 const STATS_KEY = 'gacha_pull_stats';
 const FORGE_STATS_KEY = 'gacha_forge_stats';
+
+export const DEFAULT_AUTO_MARKET_SETTINGS: AutoMarketSettings = {
+  intervalMinSec: 15,
+  intervalMaxSec: 30,
+  repriceDelta: 1,
+  ignoreSmallQty: 0,
+  repriceCooldownSec: 60,
+  mergeBagOnReprice: false,
+  minBalance: 0,
+  sessionBuyBudget: 0,
+  rules: {},
+};
 
 export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   pullBatches: 1,
@@ -23,6 +35,7 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   marketPriceDelta: 1,
   marketUpdateRelist: false,
   marketMinPrices: {},
+  autoMarket: { ...DEFAULT_AUTO_MARKET_SETTINGS, rules: {} },
 };
 
 export function loadGachaConfig(): GachaConfig {
@@ -49,6 +62,25 @@ export function loadGachaConfig(): GachaConfig {
         : DEFAULT_GACHA_CONFIG.marketUpdateRelist,
     marketMinPrices:
       saved.marketMinPrices && typeof saved.marketMinPrices === 'object' ? saved.marketMinPrices : {},
+    autoMarket: {
+      intervalMinSec: saved.autoMarket?.intervalMinSec ?? DEFAULT_AUTO_MARKET_SETTINGS.intervalMinSec,
+      intervalMaxSec: saved.autoMarket?.intervalMaxSec ?? DEFAULT_AUTO_MARKET_SETTINGS.intervalMaxSec,
+      repriceDelta: saved.autoMarket?.repriceDelta ?? DEFAULT_AUTO_MARKET_SETTINGS.repriceDelta,
+      ignoreSmallQty: saved.autoMarket?.ignoreSmallQty ?? DEFAULT_AUTO_MARKET_SETTINGS.ignoreSmallQty,
+      repriceCooldownSec:
+        saved.autoMarket?.repriceCooldownSec ?? DEFAULT_AUTO_MARKET_SETTINGS.repriceCooldownSec,
+      mergeBagOnReprice:
+        typeof saved.autoMarket?.mergeBagOnReprice === 'boolean'
+          ? saved.autoMarket.mergeBagOnReprice
+          : DEFAULT_AUTO_MARKET_SETTINGS.mergeBagOnReprice,
+      minBalance: saved.autoMarket?.minBalance ?? DEFAULT_AUTO_MARKET_SETTINGS.minBalance,
+      sessionBuyBudget:
+        saved.autoMarket?.sessionBuyBudget ?? DEFAULT_AUTO_MARKET_SETTINGS.sessionBuyBudget,
+      rules:
+        saved.autoMarket?.rules && typeof saved.autoMarket.rules === 'object'
+          ? saved.autoMarket.rules
+          : {},
+    },
   };
 }
 

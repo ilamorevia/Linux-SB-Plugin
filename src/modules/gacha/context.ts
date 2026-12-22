@@ -1,5 +1,5 @@
 import { appRuntime } from '../../core/runtime';
-import { formatNumber } from '../../core/utils';
+import { formatNumber, uid } from '../../core/utils';
 import { createEmptyForgeStats, createEmptyPullStats } from './logic';
 import { GachaService } from './service';
 import {
@@ -11,6 +11,11 @@ import {
   savePullStats,
 } from './state';
 import type {
+  AutoMarketSettings,
+  AutoMarketTitleRule,
+  AutoMonitorEvent,
+  AutoMonitorRuntimeState,
+  AutoMonitorTitleSnapshot,
   ForgeMaterialItem,
   ForgeRunResult,
   ForgeSourceRarity,
@@ -61,6 +66,20 @@ export class GachaStore {
   private profileLoaded = false;
   private profileItems: ProfileTitleItem[] = [];
 
+  private autoMonitor: AutoMonitorRuntimeState = {
+    running: false,
+    round: 0,
+    repriceCount: 0,
+    buyOrderCount: 0,
+    buyTotalQty: 0,
+    buyTotalSpent: 0,
+    boughtByTitle: {},
+    lastRepriceAt: {},
+    snapshots: {},
+    events: [],
+    lastRoundAt: null,
+  };
+
   private listeners = new Set<Listener>();
 
   constructor() {
@@ -97,8 +116,94 @@ export class GachaStore {
       marketMinPrices: patch.marketMinPrices
         ? { ...patch.marketMinPrices }
         : this.config.marketMinPrices,
+      autoMarket: patch.autoMarket
+        ? {
+            ...this.config.autoMarket,
+            ...patch.autoMarket,
+            rules: patch.autoMarket.rules
+              ? { ...patch.autoMarket.rules }
+              : this.config.autoMarket.rules,
+          }
+        : this.config.autoMarket,
     };
     saveGachaConfig(this.config);
+    this.emit();
+  }
+
+  updateAutoMarket(patch: Partial<AutoMarketSettings>): void {
+    this.updateConfig({
+      autoMarket: {
+        ...this.config.autoMarket,
+        ...patch,
+        rules: patch.rules ? { ...patch.rules } : this.config.autoMarket.rules,
+      },
+    });
+  }
+
+  updateAutoMarketRule(titleName: string, patch: Partial<AutoMarketTitleRule>): void {
+    const prev = this.config.autoMarket.rules[titleName] ?? {
+      enabled: false,
+      floorPrice: 0,
+      buyMaxPrice: 0,
+      maxBuyQty: 0,
+    };
+    this.updateAutoMarket({
+      rules: {
+        ...this.config.autoMarket.rules,
+        [titleName]: { ...prev, ...patch },
+      },
+    });
+  }
+
+  getAutoMonitorState(): AutoMonitorRuntimeState {
+    return this.autoMonitor;
+  }
+
+  updateAutoMonitorState(patch: Partial<AutoMonitorRuntimeState>): void {
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      ...patch,
+    };
+    this.emit();
+  }
+
+  setAutoMonitorSnapshot(snapshot: AutoMonitorTitleSnapshot): void {
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      snapshots: {
+        ...this.autoMonitor.snapshots,
+        [snapshot.name]: snapshot,
+      },
+    };
+    this.emit();
+  }
+
+  pushAutoMonitorEvent(level: AutoMonitorEvent['level'], message: string): void {
+    const entry: AutoMonitorEvent = {
+      id: uid('ame'),
+      timestamp: Date.now(),
+      level,
+      message,
+    };
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      events: [entry, ...this.autoMonitor.events].slice(0, 80),
+    };
+    this.emit();
+  }
+
+  resetAutoMonitorSession(): void {
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      round: 0,
+      repriceCount: 0,
+      buyOrderCount: 0,
+      buyTotalQty: 0,
+      buyTotalSpent: 0,
+      boughtByTitle: {},
+      events: [],
+      lastRoundAt: null,
+    };
     this.emit();
   }
 

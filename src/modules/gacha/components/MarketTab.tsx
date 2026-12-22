@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
+import { startAutoMarketMonitor } from '../autoMonitor';
 import { gachaStore } from '../context';
 import {
   calcDefaultSellQuantity,
@@ -18,6 +19,7 @@ import {
   MARKET_DURATION_OPTIONS,
   MARKET_MAX_PRICE,
   MARKET_MAX_QUANTITY,
+  OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
   type MarketPricingStrategy,
   type MyListing,
@@ -26,6 +28,7 @@ import {
   type TitleBadgeInfo,
   type TitleMarketSummary,
 } from '../types';
+import { AutoMarketPanel } from './AutoMarketPanel';
 
 interface PublishCandidate {
   titleId: number;
@@ -124,7 +127,7 @@ function buildDrafts(
 
 export function MarketTab() {
   const [, setTick] = useState(0);
-  const [subView, setSubView] = useState<'publish' | 'mine' | 'orders'>('publish');
+  const [subView, setSubView] = useState<'publish' | 'mine' | 'orders' | 'auto'>('publish');
   const [loading, setLoading] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [showHistoryListings, setShowHistoryListings] = useState(false);
@@ -653,6 +656,10 @@ export function MarketTab() {
   });
   const ordersSummary = summarizeMarketOrders(filteredOrders);
   const formatUnitPrice = (p: number) => (Number.isInteger(p) ? formatNumber(p) : p.toFixed(2));
+  const autoMonitor = gachaStore.getAutoMonitorState();
+  const enabledAutoCount = OFFICIAL_SSR_TITLES.filter(
+    (t) => config.autoMarket.rules[t.name]?.enabled,
+  ).length;
 
   return (
     <div class="lsb-tab-shell">
@@ -678,6 +685,12 @@ export function MarketTab() {
             >
               交易历史
               {ordersState.totalCount > 0 ? ` (${ordersState.totalCount})` : ''}
+            </button>
+            <button
+              class={`lsb-seg-btn ${subView === 'auto' ? 'active' : ''}`}
+              onClick={() => setSubView('auto')}
+            >
+              自动盯盘{autoMonitor.running ? ' · 运行中' : enabledAutoCount > 0 ? ` (${enabledAutoCount})` : ''}
             </button>
           </div>
           {subView === 'orders' ? (
@@ -1309,7 +1322,7 @@ export function MarketTab() {
               </table>
             </div>
           </div>
-        ) : (
+        ) : subView === 'orders' ? (
           <div class="lsb-card">
             <div class="lsb-card-title">
               <span>交易历史流水（卖出 / 买入）</span>
@@ -1458,6 +1471,8 @@ export function MarketTab() {
               </table>
             </div>
           </div>
+        ) : (
+          <AutoMarketPanel />
         )}
       </div>
 
@@ -1490,7 +1505,7 @@ export function MarketTab() {
               一键检测压价
             </button>
           </>
-        ) : (
+        ) : subView === 'orders' ? (
           <>
             <div class="lsb-muted lsb-num">
               已加载第 <strong>{ordersState.loadedPage}</strong> / {ordersState.totalPages} 页 · 共{' '}
@@ -1519,6 +1534,39 @@ export function MarketTab() {
               >
                 拉取全部历史
               </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div class="lsb-muted lsb-num">
+              已开启 <strong>{enabledAutoCount}</strong> / {OFFICIAL_SSR_TITLES.length} 个 SSR ·{' '}
+              {settings.dryRun ? '模拟演练（不发真实 POST）' : '实盘模式'}
+            </div>
+            <div class="lsb-row">
+              {autoMonitor.running ? (
+                <>
+                  {taskState.paused ? (
+                    <button class="lsb-btn primary" onClick={() => appRuntime.resumeTask()}>
+                      继续盯盘
+                    </button>
+                  ) : (
+                    <button class="lsb-btn warn" onClick={() => appRuntime.pauseTask()}>
+                      暂停盯盘
+                    </button>
+                  )}
+                  <button class="lsb-btn danger" onClick={() => appRuntime.abortTask()}>
+                    停止盯盘
+                  </button>
+                </>
+              ) : (
+                <button
+                  class="lsb-btn primary"
+                  disabled={taskState.running || enabledAutoCount === 0}
+                  onClick={() => void startAutoMarketMonitor()}
+                >
+                  {settings.dryRun ? '启动模拟盯盘' : '启动自动盯盘'}
+                </button>
+              )}
             </div>
           </>
         )}

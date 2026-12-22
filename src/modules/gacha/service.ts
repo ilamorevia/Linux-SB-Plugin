@@ -318,4 +318,33 @@ export class GachaService {
       actionLabel: `撤回挂单 #${params.listingId}${params.titleName ? `（${params.titleName}）` : ''}`,
     });
   }
+
+  async buyListing(
+    params: {
+      listingId: string;
+      quantity: number;
+      titleName: string;
+      unitPrice: number;
+      returnQ?: string;
+      returnRarity?: Rarity | '';
+      returnSort?: 'latest' | 'price_asc' | 'price_desc';
+      returnP?: string;
+    },
+    controller?: TaskController,
+  ): Promise<AjaxResponse> {
+    const fields: Array<[string, string]> = [
+      ['listing_id', params.listingId],
+      ['quantity', String(params.quantity)],
+      ['return_q', params.returnQ ?? params.titleName],
+      ['return_rarity', params.returnRarity ?? 'ssr'],
+      ['return_sort', params.returnSort ?? 'price_asc'],
+      ['return_p', params.returnP ?? '1'],
+    ];
+    return this.client.postForm('/gacha_market_buy', fields, {
+      controller,
+      csrfFallbackPath: '/gacha_market',
+      module: 'gacha-auto',
+      actionLabel: `抄底买入「${params.titleName}」×${params.quantity} @ ${params.unitPrice}（挂单 #${params.listingId}）`,
+    });
+  }
 }
