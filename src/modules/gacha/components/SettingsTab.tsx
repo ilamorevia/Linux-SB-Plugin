@@ -429,6 +429,25 @@ export function SettingsTab() {
               当前为实盘模式，请仔细核对每次执行前的预览确认单；尤其是 SSR 回收操作不可逆。
             </div>
           )}
+
+          <label class="lsb-switch-row">
+            <div>
+              <div style={{ fontWeight: 500 }}>全站显示悬浮胶囊（双通道跨页续跑）</div>
+              <div class="lsb-muted">
+                开启后在 linux.sb 逛帖等页面右下角保留收起胶囊；关闭后仅在有运行中的抽奖/熔炼任务或自动盯盘时跨页挂载
+              </div>
+            </div>
+            <span class="lsb-switch blue">
+              <input
+                type="checkbox"
+                checked={settings.showFabGlobally}
+                onChange={(e) =>
+                  appRuntime.updateSettings({ showFabGlobally: (e.target as HTMLInputElement).checked })
+                }
+              />
+              <span class="lsb-switch-track" />
+            </span>
+          </label>
         </div>
 
         <div class="lsb-card">

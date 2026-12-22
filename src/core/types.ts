@@ -31,6 +31,8 @@ export interface CoreSettings {
   panelSize: PanelSizeMode;
   panelDimensions: PanelDimensions;
   panelPosition: { right: number; bottom: number };
+  /** Show minimized floating pill on all non-auth linux.sb pages even when idle */
+  showFabGlobally: boolean;
 }
 
 export interface PluginTabDefinition {
@@ -48,6 +50,8 @@ export interface PluginModule {
   match: (url: URL) => boolean;
   /** Tabs contributed to the unified floating panel */
   getTabs: () => PluginTabDefinition[];
+  /** Optional hook to pick an initial tab id for the given URL */
+  getInitialTabId?: (url: URL) => string | undefined;
   /** Optional lifecycle hook invoked once when the module is activated on a matching page */
   onActivate?: (url: URL) => void;
   /** Export module-specific persisted data for backup */

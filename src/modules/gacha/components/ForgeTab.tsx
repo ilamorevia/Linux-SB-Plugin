@@ -1,24 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
-import { downloadTextFile, formatNumber, formatTime, TaskAbortedError } from '../../../core/utils';
+import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
 import { gachaStore } from '../context';
-import {
-  buildForgeTierPlan,
-  computeProfileChanges,
-  exportForgeStatsToCsv,
-  mergeForgeOutcomeIntoStats,
-} from '../logic';
-import { parsePullResultFromHtml } from '../parsers';
+import { isGlobalTaskHeldByOtherTab, startGlobalForgeTask, stopGlobalTask } from '../globalTasks';
+import { buildForgeTierPlan, exportForgeStatsToCsv } from '../logic';
 import {
   FORGE_RULES,
   FORGE_TIER_ORDER,
   RARITY_LABELS,
-  type ForgeRunResult,
   type ForgeSourceRarity,
   type ForgeTierPlanSummary,
-  type ForgeTierRunOutcome,
-  type ProfileTitleItem,
-  type PulledTitleCount,
 } from '../types';
 
 export function ForgeTab() {
@@ -40,8 +31,8 @@ export function ForgeTab() {
   const config = gachaStore.getConfig();
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
+  const heldByOther = isGlobalTaskHeldByOtherTab();
   const materials = gachaStore.getForgeMaterials();
-  const sourceValues = gachaStore.getForgeSourceValues();
   const lastResult = gachaStore.getLastForgeResult();
   const forgeStats = gachaStore.getForgeStats();
   const excludedSet = new Set(config.forgeExcludedTitles);
@@ -133,163 +124,18 @@ export function ForgeTab() {
     }
   };
 
-  const executeForge = async () => {
+  const executeForge = () => {
     const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
     if (selectedTiers.length === 0) return;
 
     setLastError(null);
-    const controller = appRuntime.beginTask('执行熔炼任务');
-    try {
-      let initialProfile: ProfileTitleItem[] | null = null;
-      let currentProfile: ProfileTitleItem[] | null = null;
-      if (!settings.dryRun) {
-        initialProfile = (await gachaStore.service.fetchProfile(controller)).items;
-        currentProfile = initialProfile;
-      }
-
-      let currentMaterials = materials;
-      let currentSourceValues = sourceValues;
-      let totalForgedAll = 0;
-      const tierOutcomes: ForgeTierRunOutcome[] = [];
-      const fallbackProducedAll: PulledTitleCount[] = [];
-
-      for (let tIdx = 0; tIdx < selectedTiers.length; tIdx++) {
-        await controller.checkpoint();
-        const tier = selectedTiers[tIdx];
-
-        if (tIdx === 0 || (config.forgeChain && !settings.dryRun)) {
-          appRuntime.setTaskProgress(tIdx, selectedTiers.length, `刷新库存并规划 ${FORGE_RULES[tier].sourceCode} 档熔炼`);
-          const fresh = await gachaStore.service.fetchForgeCenter(controller);
-          currentMaterials = fresh.items;
-          currentSourceValues = fresh.sourceRarityValues;
-          gachaStore.setForgeData(fresh.items, fresh.sourceRarityValues);
-        }
-
-        const plan = buildForgeTierPlan(
-          currentMaterials,
-          tier,
-          config.forgeExcludedTitles,
-          config.forgeKeepCount,
-          currentSourceValues[tier],
-        );
-
-        if (plan.batches.length === 0) {
-          appRuntime.log('info', '熔炼', `${plan.rule.sourceCode}→${plan.rule.targetCode} 可熔炼次数为 0，跳过`);
-          continue;
-        }
-
-        const outcome: ForgeTierRunOutcome = {
-          sourceRarity: tier,
-          sourceCode: plan.rule.sourceCode,
-          targetRarity: plan.rule.targetRarity,
-          targetCode: plan.rule.targetCode,
-          forgeCount: 0,
-          consumed: 0,
-          messages: [],
-          producedTitles: [],
-        };
-        const tierFallbackProduced: PulledTitleCount[] = [];
-
-        for (const batch of plan.batches) {
-          await controller.checkpoint();
-          appRuntime.setTaskProgress(
-            batch.batchIndex,
-            batch.totalBatches,
-            `熔炼 ${batch.sourceCode}→${batch.targetCode}（批次 ${batch.batchIndex}/${batch.totalBatches}，共 ${batch.forgeCount} 次）`,
-          );
-          const res = await gachaStore.service.executeForgeBatch(batch, controller);
-          totalForgedAll += batch.forgeCount;
-          outcome.forgeCount += batch.forgeCount;
-          outcome.consumed += batch.totalConsumed;
-
-          const msg =
-            res.tip && res.tip !== res.message
-              ? `${res.message || ''} ${res.tip}`.trim()
-              : res.message || res.tip || '提交成功';
-          if (msg) outcome.messages.push(msg);
-
-          const htmlCandidate = res.modal?.html || res.html || '';
-          if (htmlCandidate) {
-            const parsed = parsePullResultFromHtml(htmlCandidate);
-            if (parsed) {
-              tierFallbackProduced.push(...parsed);
-              fallbackProducedAll.push(...parsed);
-            }
-          }
-
-          appRuntime.log(
-            res.dryRun ? 'dryrun' : 'success',
-            '熔炼',
-            `${batch.sourceCode}→${batch.targetCode} × ${batch.forgeCount}：${msg}`,
-          );
-        }
-
-        // Snapshot profile right after this tier completes so chained forge still records exact per-tier probability
-        if (!settings.dryRun && currentProfile && outcome.forgeCount > 0) {
-          const afterTierProfile = (await gachaStore.service.fetchProfile(controller)).items;
-          const tierChanges = computeProfileChanges(currentProfile, afterTierProfile);
-          const targetGained = tierChanges.gained.filter((g) => g.rarity === plan.rule.targetRarity);
-          const tierProduced =
-            targetGained.length > 0
-              ? targetGained
-              : tierFallbackProduced.filter((g) => g.rarity === plan.rule.targetRarity);
-          outcome.producedTitles = tierProduced;
-
-          const updatedHistory = mergeForgeOutcomeIntoStats(
-            gachaStore.getForgeStats(),
-            tier,
-            outcome.forgeCount,
-            outcome.consumed,
-            tierProduced,
-          );
-          gachaStore.setForgeStats(updatedHistory);
-          setStatsTier(tier);
-          currentProfile = afterTierProfile;
-        }
-
-        tierOutcomes.push(outcome);
-      }
-
-      let gainedTitles: PulledTitleCount[] = [];
-      let consumedTitles: PulledTitleCount[] = [];
-
-      if (!settings.dryRun) {
-        if (initialProfile && currentProfile && totalForgedAll > 0) {
-          const changes = computeProfileChanges(initialProfile, currentProfile);
-          gainedTitles = changes.gained.length > 0 ? changes.gained : fallbackProducedAll;
-          consumedTitles = changes.consumed;
-        }
-        const latest = await gachaStore.service.fetchForgeCenter(controller);
-        gachaStore.setForgeData(latest.items, latest.sourceRarityValues);
-      }
-
-      const runResult: ForgeRunResult = {
-        executedAt: Date.now(),
-        dryRun: settings.dryRun,
-        totalForges: totalForgedAll,
-        tiers: tierOutcomes,
-        gainedTitles,
-        consumedTitles,
-      };
-      gachaStore.setLastForgeResult(runResult);
-      setPreviewPlans(null);
-
-      appRuntime.log(
-        settings.dryRun ? 'dryrun' : 'success',
-        '熔炼',
-        `熔炼流程完成，累计提交合成 ${formatNumber(totalForgedAll)} 次`,
-      );
-    } catch (err) {
-      if (err instanceof TaskAbortedError) {
-        appRuntime.log('warn', '熔炼', err.message);
-      } else {
-        const msg = err instanceof Error ? err.message : String(err);
-        setLastError(msg);
-        appRuntime.log('error', '熔炼', msg);
-      }
-    } finally {
-      appRuntime.endTask(controller);
-    }
+    setPreviewPlans(null);
+    void startGlobalForgeTask({
+      tiers: selectedTiers,
+      forgeChain: config.forgeChain,
+      excludedTitles: config.forgeExcludedTitles,
+      keepCount: config.forgeKeepCount,
+    });
   };
 
   const activeTierRule = FORGE_RULES[statsTier];
@@ -654,13 +500,19 @@ export function ForgeTab() {
           已选档位：<strong>{config.forgeTiers.map((t) => FORGE_RULES[t].sourceCode).join(' / ') || '无'}</strong> ·{' '}
           {config.forgeChain ? '链式熔炼' : '仅当前档'} · 排除 {config.forgeExcludedTitles.length} 个
         </div>
-        <button
-          class="lsb-btn primary"
-          disabled={loading || taskState.running || config.forgeTiers.length === 0}
-          onClick={generatePreview}
-        >
-          生成熔炼预览
-        </button>
+        {heldByOther ? (
+          <button class="lsb-btn danger" onClick={stopGlobalTask}>
+            停止全局任务（他页执行中）
+          </button>
+        ) : (
+          <button
+            class="lsb-btn primary"
+            disabled={loading || taskState.running || config.forgeTiers.length === 0}
+            onClick={generatePreview}
+          >
+            生成熔炼预览
+          </button>
+        )}
       </div>
     </div>
   );

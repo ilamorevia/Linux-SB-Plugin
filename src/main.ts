@@ -49,7 +49,10 @@ function bootstrap(): void {
   shadow.appendChild(mountEl);
 
   const isGachaRoute = url.pathname.startsWith('/gacha');
-  const initialTabId = inferInitialTabId(url.pathname) ?? (!isGachaRoute ? 'gacha-market' : undefined);
+  const moduleInitialTab = activeModules
+    .map((mod) => mod.getInitialTabId?.(url))
+    .find((id): id is string => Boolean(id));
+  const initialTabId = moduleInitialTab ?? inferInitialTabId(url.pathname);
 
   render(
     h(ShellApp, {

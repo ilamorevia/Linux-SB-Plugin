@@ -429,7 +429,12 @@ export const SHADOW_STYLES = `
   border-top: 0.5px solid var(--lsb-separator);
 }
 
-/* Fixed macOS Bottom Status Bar (36px, zero layout shift) */
+/* Fixed macOS Bottom Status Bar (dual-channel: global task + dedicated auto-monitor) */
+.lsb-status-dock {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
 .lsb-statusbar {
   position: relative;
   height: 36px;
@@ -444,6 +449,28 @@ export const SHADOW_STYLES = `
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--lsb-text-secondary);
+}
+.lsb-statusbar.bg-channel {
+  height: 32px;
+  background: var(--lsb-surface-solid);
+}
+.lsb-statusbar.bg-channel .lsb-status-progress-fill {
+  background: var(--lsb-success);
+}
+.lsb-channel-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  background: var(--lsb-accent-soft);
+  color: var(--lsb-accent);
+}
+.lsb-channel-tag.bg {
+  background: var(--lsb-success-soft);
+  color: var(--lsb-success);
 }
 .lsb-status-progress-track {
   position: absolute;

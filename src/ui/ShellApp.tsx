@@ -36,6 +36,7 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const bgTaskState = appRuntime.getBackgroundTaskState();
+  const fgNotice = appRuntime.getForegroundNotice();
   const bgNotice = appRuntime.getBackgroundNotice();
   const statusSummary = appRuntime.getStatusSummary();
   const logs = appRuntime.getLogs();
@@ -153,13 +154,28 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
 
   const isCompactWidth = settings.panelDimensions.width < 660;
 
-  const activeStatusTask = taskState.running ? taskState : bgTaskState.running ? bgTaskState : null;
-  const isShowingBg = !taskState.running && bgTaskState.running;
-
-  const progressPct =
-    activeStatusTask?.progress && activeStatusTask.progress.total > 0
-      ? Math.min(100, Math.round((activeStatusTask.progress.current / activeStatusTask.progress.total) * 100))
+  const fgProgressPct =
+    taskState.running && taskState.progress && taskState.progress.total > 0
+      ? Math.min(100, Math.round((taskState.progress.current / taskState.progress.total) * 100))
       : null;
+  const bgProgressPct =
+    bgTaskState.running && bgTaskState.progress && bgTaskState.progress.total > 0
+      ? Math.min(100, Math.round((bgTaskState.progress.current / bgTaskState.progress.total) * 100))
+      : null;
+
+  const fgPillText = taskState.running
+    ? taskState.paused
+      ? '任务暂停'
+      : taskState.progress && taskState.progress.total > 0
+        ? `任务 ${taskState.progress.current}/${taskState.progress.total}`
+        : '任务中'
+    : fgNotice;
+
+  const bgPillText = bgTaskState.running
+    ? bgTaskState.paused
+      ? '盯盘暂停'
+      : '盯盘中'
+    : bgNotice;
 
   const togglePanelSize = () => {
     const goCompact = settings.panelSize !== 'compact';
@@ -180,10 +196,11 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
           <span class="lsb-app-icon" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
           <span>Linux SB 助手</span>
           <span class={`lsb-fab-dot ${settings.dryRun ? 'dry' : ''}`} />
-          {(taskState.running || bgTaskState.running || bgNotice) && (
-            <span class="lsb-pill info">
-              {taskState.running ? '运行中' : bgTaskState.running ? '盯盘中' : bgNotice}
-            </span>
+          {fgPillText && (
+            <span class={`lsb-pill ${taskState.paused ? 'warn' : 'info'}`}>{fgPillText}</span>
+          )}
+          {bgPillText && (
+            <span class={`lsb-pill ${bgTaskState.paused ? 'warn' : 'live'}`}>{bgPillText}</span>
           )}
         </button>
       ) : (
@@ -287,84 +304,130 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
             </div>
           )}
 
-          <footer class="lsb-statusbar" aria-label="任务状态栏">
-            {activeStatusTask && (
-              <div class="lsb-status-progress-track">
-                <div
-                  class={`lsb-status-progress-fill ${activeStatusTask.paused ? 'paused' : ''} ${progressPct === null ? 'indeterminate' : ''}`}
-                  style={progressPct !== null ? { width: `${progressPct}%` } : undefined}
-                />
-              </div>
-            )}
+          <div class="lsb-status-dock" aria-label="双通道任务状态栏">
+            {/* Channel 1: Global foreground task channel (Pull / Forge / Recycle / Batch Market) */}
+            <footer class="lsb-statusbar" aria-label="全局任务通道">
+              {taskState.running && (
+                <div class="lsb-status-progress-track">
+                  <div
+                    class={`lsb-status-progress-fill ${taskState.paused ? 'paused' : ''} ${fgProgressPct === null ? 'indeterminate' : ''}`}
+                    style={fgProgressPct !== null ? { width: `${fgProgressPct}%` } : undefined}
+                  />
+                </div>
+              )}
 
-            {activeStatusTask ? (
-              <>
-                <div class="lsb-status-left" title={activeStatusTask.label}>
-                  <span class={`lsb-status-dot ${activeStatusTask.paused ? 'paused' : 'running'}`} />
-                  <strong style={{ color: 'var(--lsb-text)' }}>
-                    {activeStatusTask.paused ? '已暂停' : isShowingBg ? '后台盯盘' : '执行中'}
-                  </strong>
-                  <span>{activeStatusTask.label}</span>
-                  {activeStatusTask.progress && (
-                    <span>
-                      ({activeStatusTask.progress.current}/{activeStatusTask.progress.total})
-                    </span>
-                  )}
-                  {!isShowingBg && bgTaskState.running && (
-                    <span class="lsb-pill neutral" style={{ padding: '0 6px', fontSize: '10px' }}>
-                      盯盘礼让中
-                    </span>
-                  )}
-                </div>
-                <div class="lsb-row" style={{ gap: '6px', flexWrap: 'nowrap' }}>
-                  {activeStatusTask.paused ? (
-                    <button
-                      class="lsb-btn sm primary"
-                      onClick={() =>
-                        isShowingBg ? appRuntime.resumeBackgroundTask() : appRuntime.resumeTask()
-                      }
-                    >
-                      继续
+              {taskState.running ? (
+                <>
+                  <div class="lsb-status-left" title={taskState.label}>
+                    <span class={`lsb-status-dot ${taskState.paused ? 'paused' : 'running'}`} />
+                    <span class="lsb-channel-tag">{taskState.paused ? '任务暂停' : '全局任务'}</span>
+                    <span>{taskState.label}</span>
+                    {taskState.progress && (
+                      <span>
+                        ({taskState.progress.current}/{taskState.progress.total})
+                      </span>
+                    )}
+                  </div>
+                  <div class="lsb-row" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                    {taskState.paused ? (
+                      <button class="lsb-btn sm primary" onClick={() => appRuntime.resumeTask()}>
+                        继续
+                      </button>
+                    ) : (
+                      <button class="lsb-btn sm warn" onClick={() => appRuntime.pauseTask()}>
+                        暂停
+                      </button>
+                    )}
+                    <button class="lsb-btn sm danger" onClick={() => appRuntime.abortTask()}>
+                      急停
                     </button>
-                  ) : (
-                    <button
-                      class="lsb-btn sm warn"
-                      onClick={() =>
-                        isShowingBg ? appRuntime.pauseBackgroundTask() : appRuntime.pauseTask()
-                      }
-                    >
-                      暂停
-                    </button>
-                  )}
-                  <button
-                    class="lsb-btn sm danger"
-                    onClick={() =>
-                      isShowingBg ? appRuntime.abortBackgroundTask() : appRuntime.abortTask()
-                    }
-                  >
-                    {isShowingBg ? '停止' : '急停'}
+                  </div>
+                </>
+              ) : fgNotice ? (
+                <>
+                  <div class="lsb-status-left" title={fgNotice}>
+                    <span class="lsb-status-dot running" />
+                    <span class="lsb-channel-tag">全局任务</span>
+                    <span>{fgNotice}</span>
+                  </div>
+                  <button class="lsb-btn sm danger" onClick={() => appRuntime.abortTask()}>
+                    停止
                   </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div class="lsb-status-left">
-                  <span class={`lsb-status-dot ${settings.dryRun ? 'dry' : ''}`} />
-                  <span>{statusSummary || '就绪'}</span>
-                  <span>·</span>
-                  <span>{settings.dryRun ? 'Dry-Run 模拟（不发真实 POST）' : '实盘模式'}</span>
-                  {bgNotice && (
-                    <span class="lsb-pill info" style={{ padding: '0 6px', fontSize: '10px' }}>
-                      {bgNotice}
-                    </span>
-                  )}
-                </div>
-                <div class="lsb-muted" style={{ fontSize: '11px' }} title="拖动面板四边或左上角可自由调整宽高">
-                  {settings.panelDimensions.width}×{settings.panelDimensions.height}
-                </div>
-              </>
+                </>
+              ) : (
+                <>
+                  <div class="lsb-status-left">
+                    <span class={`lsb-status-dot ${settings.dryRun ? 'dry' : ''}`} />
+                    <span>{statusSummary || '就绪'}</span>
+                    <span>·</span>
+                    <span>{settings.dryRun ? 'Dry-Run 模拟（不发真实 POST）' : '实盘模式'}</span>
+                  </div>
+                  <div class="lsb-muted" style={{ fontSize: '11px' }} title="拖动面板四边或左上角可自由调整宽高">
+                    {settings.panelDimensions.width}×{settings.panelDimensions.height}
+                  </div>
+                </>
+              )}
+            </footer>
+
+            {/* Channel 2: Dedicated independent Auto-Monitor channel */}
+            {(bgTaskState.running || bgNotice) && (
+              <footer class="lsb-statusbar bg-channel" aria-label="独立盯盘通道">
+                {bgTaskState.running && (
+                  <div class="lsb-status-progress-track">
+                    <div
+                      class={`lsb-status-progress-fill ${bgTaskState.paused ? 'paused' : ''} ${bgProgressPct === null ? 'indeterminate' : ''}`}
+                      style={bgProgressPct !== null ? { width: `${bgProgressPct}%` } : undefined}
+                    />
+                  </div>
+                )}
+
+                {bgTaskState.running ? (
+                  <>
+                    <div class="lsb-status-left" title={bgTaskState.label}>
+                      <span class={`lsb-status-dot ${bgTaskState.paused ? 'paused' : 'running'}`} />
+                      <span class="lsb-channel-tag bg">{bgTaskState.paused ? '盯盘暂停' : '盯盘通道'}</span>
+                      <span>{bgTaskState.label}</span>
+                      {bgTaskState.progress && (
+                        <span>
+                          ({bgTaskState.progress.current}/{bgTaskState.progress.total})
+                        </span>
+                      )}
+                      {taskState.running && (
+                        <span class="lsb-pill neutral" style={{ padding: '0 6px', fontSize: '10px' }}>
+                          自动礼让中
+                        </span>
+                      )}
+                    </div>
+                    <div class="lsb-row" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                      {bgTaskState.paused ? (
+                        <button class="lsb-btn sm primary" onClick={() => appRuntime.resumeBackgroundTask()}>
+                          继续
+                        </button>
+                      ) : (
+                        <button class="lsb-btn sm warn" onClick={() => appRuntime.pauseBackgroundTask()}>
+                          暂停
+                        </button>
+                      )}
+                      <button class="lsb-btn sm danger" onClick={() => appRuntime.abortBackgroundTask()}>
+                        停止
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div class="lsb-status-left" title={bgNotice}>
+                      <span class="lsb-status-dot running" />
+                      <span class="lsb-channel-tag bg">盯盘通道</span>
+                      <span>{bgNotice}</span>
+                    </div>
+                    <button class="lsb-btn sm danger" onClick={() => appRuntime.abortBackgroundTask()}>
+                      停止
+                    </button>
+                  </>
+                )}
+              </footer>
             )}
-          </footer>
+          </div>
         </section>
       )}
     </div>

@@ -5,6 +5,12 @@ import { TaskController, uid } from './utils';
 
 type Listener = () => void;
 
+export interface TaskControlHooks {
+  onPause?: () => void;
+  onResume?: () => void;
+  onAbort?: () => void;
+}
+
 const MAX_LOGS = 200;
 
 export class AppRuntime {
@@ -12,10 +18,15 @@ export class AppRuntime {
   private logs: LogEntry[] = [];
   private taskState: TaskState = { running: false, paused: false, label: '' };
   private bgTaskState: TaskState = { running: false, paused: false, label: '' };
+  private foregroundNotice = '';
   private backgroundNotice = '';
   private statusSummary = '';
   private activeController: TaskController | null = null;
+  private activeHooks: TaskControlHooks | null = null;
   private bgController: TaskController | null = null;
+  private bgHooks: TaskControlHooks | null = null;
+  private externalFgStopper: (() => void) | null = null;
+  private externalBgStopper: (() => void) | null = null;
   private listeners = new Set<Listener>();
   readonly client: SiteClient;
 
@@ -101,7 +112,22 @@ export class AppRuntime {
     this.emit();
   }
 
-  beginTask(label: string, total?: number): TaskController {
+  getForegroundNotice(): string {
+    return this.foregroundNotice;
+  }
+
+  setForegroundNotice(text: string, stopper?: (() => void) | null): void {
+    const changed = this.foregroundNotice !== text;
+    this.foregroundNotice = text;
+    if (stopper !== undefined) {
+      this.externalFgStopper = stopper;
+    } else if (!text) {
+      this.externalFgStopper = null;
+    }
+    if (changed) this.emit();
+  }
+
+  beginTask(label: string, total?: number, hooks?: TaskControlHooks): TaskController {
     if (this.activeController && !this.activeController.isAborted) {
       throw new Error(`已有任务正在运行：${this.taskState.label}`);
     }
@@ -113,6 +139,7 @@ export class AppRuntime {
       this.emit();
     });
     this.activeController = controller;
+    this.activeHooks = hooks ?? null;
     this.taskState = {
       running: true,
       paused: false,
@@ -126,23 +153,33 @@ export class AppRuntime {
   endTask(controller: TaskController): void {
     if (this.activeController === controller) {
       this.activeController = null;
+      this.activeHooks = null;
       this.taskState = { running: false, paused: false, label: '' };
       this.emit();
     }
   }
 
   pauseTask(): void {
-    this.activeController?.pause();
+    if (!this.activeController) return;
+    this.activeController.pause();
+    this.activeHooks?.onPause?.();
   }
 
   resumeTask(): void {
-    this.activeController?.resume();
+    if (!this.activeController) return;
+    this.activeController.resume();
+    this.activeHooks?.onResume?.();
   }
 
   abortTask(): void {
     if (this.activeController) {
       this.log('warn', 'core', `手动急停任务：${this.taskState.label}`);
+      this.activeHooks?.onAbort?.();
       this.activeController.abort();
+      return;
+    }
+    if (this.externalFgStopper) {
+      this.externalFgStopper();
     }
   }
 
@@ -155,14 +192,20 @@ export class AppRuntime {
     return this.backgroundNotice;
   }
 
-  setBackgroundNotice(text: string): void {
-    if (this.backgroundNotice !== text) {
-      this.backgroundNotice = text;
+  setBackgroundNotice(text: string, stopper?: (() => void) | null): void {
+    const changed = this.backgroundNotice !== text;
+    this.backgroundNotice = text;
+    if (stopper !== undefined) {
+      this.externalBgStopper = stopper;
+    } else if (!text) {
+      this.externalBgStopper = null;
+    }
+    if (changed) {
       this.emit();
     }
   }
 
-  beginBackgroundTask(label: string): TaskController {
+  beginBackgroundTask(label: string, hooks?: TaskControlHooks): TaskController {
     if (this.bgController && !this.bgController.isAborted) {
       throw new Error(`已有后台监控正在运行：${this.bgTaskState.label}`);
     }
@@ -174,6 +217,7 @@ export class AppRuntime {
       this.emit();
     });
     this.bgController = controller;
+    this.bgHooks = hooks ?? null;
     this.bgTaskState = { running: true, paused: false, label };
     this.emit();
     return controller;
@@ -191,23 +235,33 @@ export class AppRuntime {
   endBackgroundTask(controller: TaskController): void {
     if (this.bgController === controller) {
       this.bgController = null;
+      this.bgHooks = null;
       this.bgTaskState = { running: false, paused: false, label: '' };
       this.emit();
     }
   }
 
   pauseBackgroundTask(): void {
-    this.bgController?.pause();
+    if (!this.bgController) return;
+    this.bgController.pause();
+    this.bgHooks?.onPause?.();
   }
 
   resumeBackgroundTask(): void {
-    this.bgController?.resume();
+    if (!this.bgController) return;
+    this.bgController.resume();
+    this.bgHooks?.onResume?.();
   }
 
   abortBackgroundTask(): void {
     if (this.bgController) {
       this.log('warn', 'core', `手动停止后台监控：${this.bgTaskState.label}`);
+      this.bgHooks?.onAbort?.();
       this.bgController.abort();
+      return;
+    }
+    if (this.externalBgStopper) {
+      this.externalBgStopper();
     }
   }
 }

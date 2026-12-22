@@ -1,4 +1,5 @@
-import { readStorage, removeStorage, writeStorage } from '../../core/storage';
+import { createCrossTabLease, createTabId, type LeaseRecord } from '../../core/lease';
+import { readStorage, writeStorage } from '../../core/storage';
 import type { AutoMonitorRuntimeState } from './types';
 
 const ACTIVE_FLAG_KEY = 'gacha_auto_monitor_active';
@@ -7,14 +8,11 @@ const LEASE_KEY = 'gacha_auto_monitor_lease';
 
 export const LEASE_TTL_MS = 18_000;
 
-export interface MonitorLease {
-  tabId: string;
-  expiresAt: number;
-}
+export type MonitorLease = LeaseRecord;
 
-export function createTabId(): string {
-  return `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-}
+const monitorLease = createCrossTabLease(LEASE_KEY, LEASE_TTL_MS);
+
+export { createTabId };
 
 export function isAutoMonitorIntentActive(): boolean {
   return Boolean(readStorage<boolean>(ACTIVE_FLAG_KEY, false));
@@ -44,37 +42,17 @@ export function savePersistedMonitorSession(state: AutoMonitorRuntimeState): voi
 }
 
 export function tryAcquireMonitorLease(tabId: string, now = Date.now()): boolean {
-  const existing = readStorage<MonitorLease | null>(LEASE_KEY, null);
-  if (existing && existing.tabId !== tabId && existing.expiresAt > now) {
-    return false;
-  }
-  writeStorage<MonitorLease>(LEASE_KEY, {
-    tabId,
-    expiresAt: now + LEASE_TTL_MS,
-  });
-  return true;
+  return monitorLease.tryAcquire(tabId, now);
 }
 
 export function renewMonitorLease(tabId: string, now = Date.now()): boolean {
-  const existing = readStorage<MonitorLease | null>(LEASE_KEY, null);
-  if (existing && existing.tabId !== tabId && existing.expiresAt > now) {
-    return false;
-  }
-  writeStorage<MonitorLease>(LEASE_KEY, {
-    tabId,
-    expiresAt: now + LEASE_TTL_MS,
-  });
-  return true;
+  return monitorLease.renew(tabId, now);
 }
 
 export function releaseMonitorLease(tabId: string): void {
-  const existing = readStorage<MonitorLease | null>(LEASE_KEY, null);
-  if (!existing || existing.tabId === tabId) {
-    removeStorage(LEASE_KEY);
-  }
+  monitorLease.release(tabId);
 }
 
 export function isLeaseHeldByOtherTab(tabId: string, now = Date.now()): boolean {
-  const existing = readStorage<MonitorLease | null>(LEASE_KEY, null);
-  return Boolean(existing && existing.tabId !== tabId && existing.expiresAt > now);
+  return monitorLease.isHeldByOther(tabId, now);
 }

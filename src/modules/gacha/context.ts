@@ -11,6 +11,7 @@ import {
   saveGachaConfig,
   savePullStats,
 } from './state';
+import { loadPersistedPullSessionStats, savePersistedPullSessionStats } from './taskLease';
 import type {
   AutoMarketSettings,
   AutoMarketTitleRule,
@@ -88,7 +89,7 @@ export class GachaStore {
     this.service = new GachaService(appRuntime.client);
     this.config = loadGachaConfig();
     this.historyStats = loadPullStats();
-    this.sessionStats = createEmptyPullStats();
+    this.sessionStats = loadPersistedPullSessionStats();
     this.forgeStats = loadForgeStats();
 
     const savedMonitor = loadPersistedMonitorSession();
@@ -269,11 +270,18 @@ export class GachaStore {
 
   setSessionStats(stats: PullStatsRecord): void {
     this.sessionStats = stats;
+    savePersistedPullSessionStats(stats);
     this.emit();
   }
 
   resetSessionStats(): void {
     this.sessionStats = createEmptyPullStats();
+    savePersistedPullSessionStats(this.sessionStats);
+    this.emit();
+  }
+
+  reloadPersistedSessionStats(): void {
+    this.sessionStats = loadPersistedPullSessionStats();
     this.emit();
   }
 

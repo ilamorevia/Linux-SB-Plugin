@@ -76,6 +76,7 @@ export const DEFAULT_CORE_SETTINGS: CoreSettings = {
   panelSize: 'wide',
   panelDimensions: { ...PANEL_PRESETS.wide },
   panelPosition: { right: 20, bottom: 20 },
+  showFabGlobally: true,
 };
 
 const CORE_SETTINGS_KEY = 'core_settings';
@@ -109,6 +110,10 @@ export function loadCoreSettings(): CoreSettings {
       right: saved.panelPosition?.right ?? DEFAULT_CORE_SETTINGS.panelPosition.right,
       bottom: saved.panelPosition?.bottom ?? DEFAULT_CORE_SETTINGS.panelPosition.bottom,
     },
+    showFabGlobally:
+      typeof saved.showFabGlobally === 'boolean'
+        ? saved.showFabGlobally
+        : DEFAULT_CORE_SETTINGS.showFabGlobally,
   };
 }
 

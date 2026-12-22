@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
-import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
+import { downloadTextFile, formatNumber } from '../../../core/utils';
 import { gachaStore } from '../context';
-import { calcHitsFromCards, createEmptyPullStats, exportPullStatsToCsv, mergePullIntoStats, summarizePullStats } from '../logic';
+import { isGlobalTaskHeldByOtherTab, startGlobalPullTask, stopGlobalTask } from '../globalTasks';
+import { calcHitsFromCards, exportPullStatsToCsv, summarizePullStats } from '../logic';
 import {
   PULL_100_COST,
   PULL_100_COUNT,
@@ -59,109 +60,11 @@ export function PullTab() {
     }
   }, []);
 
-  const executePullTask = async () => {
+  const executePullTask = () => {
     setConfirmOpen(false);
-    const controller = appRuntime.beginTask(`百连抽任务 (0/${batches})`, batches);
-    try {
-      const home = await gachaStore.service.fetchGachaHome(controller);
-      let currentBalance = home.balance;
-      gachaStore.setBalance(currentBalance);
-      gachaStore.setCatalog(home.catalog);
-
-      let beforeProfile = settings.dryRun
-        ? undefined
-        : (await gachaStore.service.fetchProfile(controller)).items;
-
-      gachaStore.setSessionStats(createEmptyPullStats());
-      let completed = 0;
-
-      for (let i = 1; i <= batches; i++) {
-        await controller.checkpoint();
-        appRuntime.setTaskProgress(i - 1, batches, `百连抽第 ${i}/${batches} 次`);
-
-        if (currentBalance !== null && currentBalance - PULL_100_COST < minBalance) {
-          appRuntime.log(
-            'warn',
-            '抽取',
-            `当前积分 ${formatNumber(currentBalance)}，继续百连将低于保底余额 ${formatNumber(minBalance)}，任务提前结束`,
-          );
-          break;
-        }
-        if (currentBalance !== null && currentBalance < PULL_100_COST) {
-          appRuntime.log('warn', '抽取', `当前积分不足 ${PULL_100_COST}，任务提前结束`);
-          break;
-        }
-
-        const result = await gachaStore.service.pull100({ controller, beforeProfile });
-        completed += 1;
-
-        if (result.response.dryRun) {
-          if (currentBalance !== null) currentBalance -= PULL_100_COST;
-          appRuntime.setTaskProgress(i, batches, `[Dry-Run] 百连抽第 ${i}/${batches} 次`);
-          continue;
-        }
-
-        if (result.afterProfile) {
-          beforeProfile = result.afterProfile;
-        } else if (beforeProfile) {
-          // Keep profile synced if direct HTML parsing succeeded
-          beforeProfile = (await gachaStore.service.fetchProfile(controller)).items;
-        }
-
-        if (result.newBalance !== null) {
-          currentBalance = result.newBalance;
-          gachaStore.setBalance(currentBalance);
-        } else if (currentBalance !== null) {
-          currentBalance = Math.max(0, currentBalance - PULL_100_COST);
-          gachaStore.setBalance(currentBalance);
-        }
-
-        const nextSession = mergePullIntoStats(
-          gachaStore.getSessionStats(),
-          result.gained,
-          1,
-          PULL_100_COST,
-          PULL_100_COUNT,
-        );
-        const nextHistory = mergePullIntoStats(
-          gachaStore.getHistoryStats(),
-          result.gained,
-          1,
-          PULL_100_COST,
-          PULL_100_COUNT,
-        );
-        gachaStore.setSessionStats(nextSession);
-        gachaStore.setHistoryStats(nextHistory);
-
-        const ssrCount = result.gained
-          .filter((g) => g.rarity === 'ssr')
-          .reduce((s, g) => s + g.count, 0);
-        const srCount = result.gained
-          .filter((g) => g.rarity === 'sr')
-          .reduce((s, g) => s + g.count, 0);
-        appRuntime.log(
-          'success',
-          '抽取',
-          `第 ${i}/${batches} 次百连完成：SSR ${ssrCount} / SR ${srCount}（消耗 ${PULL_100_COST} 积分）`,
-        );
-        appRuntime.setTaskProgress(i, batches, `百连抽第 ${i}/${batches} 次`);
-      }
-
-      appRuntime.log(
-        settings.dryRun ? 'dryrun' : 'success',
-        '抽取',
-        `百连抽任务结束，共执行 ${completed} 次`,
-      );
-    } catch (err) {
-      if (err instanceof TaskAbortedError) {
-        appRuntime.log('warn', '抽取', err.message);
-      } else {
-        appRuntime.log('error', '抽取', err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      appRuntime.endTask(controller);
-    }
+    void startGlobalPullTask({ batches, minBalance });
   };
+  const heldByOther = isGlobalTaskHeldByOtherTab();
 
   const derived = summarizePullStats(stats);
   const formatHits = (h: number) => (Number.isInteger(h) ? formatNumber(h) : h.toFixed(1));
@@ -400,11 +303,17 @@ export function PullTab() {
 
       <div class="lsb-tab-footer">
         <div class="lsb-muted lsb-num">
-          计划 <strong>{batches}</strong> 次百连 · 最高消耗 <strong>{formatNumber(maxCost)}</strong> 积分
+          计划 <strong>{batches}</strong> 次百连 · 最高消耗 <strong>{formatNumber(maxCost)}</strong> 积分（全站切页自动续跑）
         </div>
-        <button class="lsb-btn primary" disabled={taskState.running} onClick={() => setConfirmOpen(true)}>
-          预览并开始百连抽
-        </button>
+        {heldByOther ? (
+          <button class="lsb-btn danger" onClick={stopGlobalTask}>
+            停止全局任务（他页执行中）
+          </button>
+        ) : (
+          <button class="lsb-btn primary" disabled={taskState.running} onClick={() => setConfirmOpen(true)}>
+            预览并开始百连抽
+          </button>
+        )}
       </div>
     </div>
   );

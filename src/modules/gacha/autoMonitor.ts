@@ -122,7 +122,7 @@ export function maybeResumeAutoMarketMonitor(): void {
   }
 
   // Another tab is currently the active leader; watch periodically so this tab seamlessly takes over if leader closes
-  appRuntime.setBackgroundNotice('盯盘中 (他页)');
+  appRuntime.setBackgroundNotice('盯盘中 (他页)', stopAutoMarketMonitor);
   if (!standbyTimer) {
     standbyTimer = setInterval(() => {
       if (!isAutoMonitorIntentActive()) {
@@ -130,7 +130,7 @@ export function maybeResumeAutoMarketMonitor(): void {
           clearInterval(standbyTimer);
           standbyTimer = null;
         }
-        appRuntime.setBackgroundNotice('');
+        appRuntime.setBackgroundNotice('', null);
         gachaStore.reloadPersistedMonitorSession();
         return;
       }
@@ -140,7 +140,7 @@ export function maybeResumeAutoMarketMonitor(): void {
           clearInterval(standbyTimer);
           standbyTimer = null;
         }
-        appRuntime.setBackgroundNotice('');
+        appRuntime.setBackgroundNotice('', null);
         void startAutoMarketMonitor({ resume: true });
       }
     }, 4000);
@@ -172,10 +172,14 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
     return;
   }
 
-  appRuntime.setBackgroundNotice('');
+  appRuntime.setBackgroundNotice('', null);
   let controller;
   try {
-    controller = appRuntime.beginBackgroundTask('自动盯盘监控中');
+    controller = appRuntime.beginBackgroundTask('自动盯盘监控中', {
+      onPause: () => gachaStore.updateAutoMonitorState({ paused: true }),
+      onResume: () => gachaStore.updateAutoMonitorState({ paused: false }),
+      onAbort: () => setAutoMonitorIntentActive(false),
+    });
   } catch (err) {
     releaseMonitorLease(TAB_ID);
     const msg = err instanceof Error ? err.message : String(err);
