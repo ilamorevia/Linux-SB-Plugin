@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-22T06:23:16.601Z",
+  "updatedAtMs": 1797920596602,
+  "processedBatchIds": [],
+  "contributors": {},
+  "pull": {
+    "totalBatches": 0,
+    "totalPulls": 0,
+    "byRarityCards": {
+      "ur": 0,
+      "ssr": 0,
+      "sr": 0,
+      "r": 0,
+      "n": 0
+    },
+    "byTitle": {}
+  },
+  "forge": {
+    "tiers": {
+      "n": {
+        "totalForges": 0,
+        "totalConsumed": 0,
+        "totalProduced": 0,
+        "byTitle": {}
+      },
+      "r": {
+        "totalForges": 0,
+        "totalConsumed": 0,
+        "totalProduced": 0,
+        "byTitle": {}
+      },
+      "sr": {
+        "totalForges": 0,
+        "totalConsumed": 0,
+        "totalProduced": 0,
+        "byTitle": {}
+      }
+    }
+  }
+}
