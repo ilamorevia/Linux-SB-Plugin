@@ -2,12 +2,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
 import {
+  isAutoMonitorHeldByOtherTab,
   pauseAutoMarketMonitor,
   resumeAutoMarketMonitor,
   startAutoMarketMonitor,
   stopAutoMarketMonitor,
 } from '../autoMonitor';
 import { gachaStore } from '../context';
+import { isAutoMonitorIntentActive } from '../monitorLease';
 import {
   calcDefaultSellQuantity,
   calcMarketNetPrice,
@@ -132,7 +134,13 @@ function buildDrafts(
 
 export function MarketTab() {
   const [, setTick] = useState(0);
-  const [subView, setSubView] = useState<'publish' | 'mine' | 'orders' | 'auto'>('publish');
+  const [subView, setSubView] = useState<'publish' | 'mine' | 'orders' | 'auto'>(() =>
+    typeof window !== 'undefined' &&
+    !window.location.pathname.startsWith('/gacha') &&
+    isAutoMonitorIntentActive()
+      ? 'auto'
+      : 'publish',
+  );
   const [loading, setLoading] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [showHistoryListings, setShowHistoryListings] = useState(false);
@@ -662,6 +670,7 @@ export function MarketTab() {
   const ordersSummary = summarizeMarketOrders(filteredOrders);
   const formatUnitPrice = (p: number) => (Number.isInteger(p) ? formatNumber(p) : p.toFixed(2));
   const autoMonitor = gachaStore.getAutoMonitorState();
+  const heldByOther = isAutoMonitorHeldByOtherTab();
   const enabledAutoCount = OFFICIAL_SSR_TITLES.filter(
     (t) => config.autoMarket.rules[t.name]?.enabled,
   ).length;
@@ -695,7 +704,14 @@ export function MarketTab() {
               class={`lsb-seg-btn ${subView === 'auto' ? 'active' : ''}`}
               onClick={() => setSubView('auto')}
             >
-              自动盯盘{autoMonitor.running ? ' · 运行中' : enabledAutoCount > 0 ? ` (${enabledAutoCount})` : ''}
+              自动盯盘
+              {autoMonitor.running
+                ? ' · 运行中'
+                : heldByOther
+                  ? ' · 他页运行中'
+                  : enabledAutoCount > 0
+                    ? ` (${enabledAutoCount})`
+                    : ''}
             </button>
           </div>
           {subView === 'orders' ? (
@@ -1563,6 +1579,10 @@ export function MarketTab() {
                     停止盯盘
                   </button>
                 </>
+              ) : heldByOther ? (
+                <button class="lsb-btn danger" onClick={stopAutoMarketMonitor}>
+                  停止全部盯盘（他页运行中）
+                </button>
               ) : (
                 <button
                   class="lsb-btn primary"

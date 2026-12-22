@@ -12,19 +12,67 @@ import {
   splitPublishQuantity,
   summarizeTitleMarket,
 } from './logic';
+import {
+  createTabId,
+  isAutoMonitorIntentActive,
+  isLeaseHeldByOtherTab,
+  releaseMonitorLease,
+  renewMonitorLease,
+  setAutoMonitorIntentActive,
+  tryAcquireMonitorLease,
+} from './monitorLease';
 import { OFFICIAL_SSR_TITLES } from './types';
 
 const MAX_CONSECUTIVE_ERRORS = 3;
+const TAB_ID = createTabId();
+let unloadHookBound = false;
+let standbyTimer: ReturnType<typeof setInterval> | null = null;
 
-async function waitForForegroundIdle(controller: { isAborted: boolean; sleep: (ms: number) => Promise<void> }): Promise<void> {
+function bindUnloadRelease(): void {
+  if (unloadHookBound || typeof window === 'undefined') return;
+  unloadHookBound = true;
+  window.addEventListener('beforeunload', () => {
+    // Release lease immediately on navigation so the next page on linux.sb resumes without delay
+    releaseMonitorLease(TAB_ID);
+  });
+}
+
+async function waitForForegroundIdle(controller: {
+  isAborted: boolean;
+  sleep: (ms: number) => Promise<void>;
+}): Promise<void> {
   let warned = false;
   while (!controller.isAborted && appRuntime.getTaskState().running) {
+    renewMonitorLease(TAB_ID);
     if (!warned) {
       warned = true;
       appRuntime.setBackgroundTaskProgress(0, 0, '前台任务执行中，后台盯盘自动礼让等待...');
     }
     await controller.sleep(500);
   }
+}
+
+async function sleepWithHeartbeat(
+  controller: { isAborted: boolean; sleep: (ms: number) => Promise<void> },
+  totalMs: number,
+): Promise<boolean> {
+  let remaining = Math.max(0, totalMs);
+  while (remaining > 0 && !controller.isAborted) {
+    if (!isAutoMonitorIntentActive()) {
+      return false;
+    }
+    if (!renewMonitorLease(TAB_ID)) {
+      return false;
+    }
+    const step = Math.min(remaining, 4000);
+    await controller.sleep(step);
+    remaining -= step;
+  }
+  return isAutoMonitorIntentActive();
+}
+
+export function isAutoMonitorHeldByOtherTab(): boolean {
+  return !gachaStore.getAutoMonitorState().running && isAutoMonitorIntentActive() && isLeaseHeldByOtherTab(TAB_ID);
 }
 
 export function pauseAutoMarketMonitor(): void {
@@ -38,42 +86,140 @@ export function resumeAutoMarketMonitor(): void {
 }
 
 export function stopAutoMarketMonitor(): void {
-  appRuntime.abortBackgroundTask();
+  const runningHere = gachaStore.getAutoMonitorState().running;
+  setAutoMonitorIntentActive(false);
+  releaseMonitorLease(TAB_ID);
+  appRuntime.setBackgroundNotice('');
+  if (standbyTimer) {
+    clearInterval(standbyTimer);
+    standbyTimer = null;
+  }
+  if (runningHere) {
+    appRuntime.abortBackgroundTask();
+    gachaStore.updateAutoMonitorState({ running: false, paused: false });
+  } else {
+    gachaStore.reloadPersistedMonitorSession();
+  }
 }
 
-export async function startAutoMarketMonitor(): Promise<void> {
+/**
+ * Called on every linux.sb page bootstrap: if auto-monitor was left ON before page navigation/reload,
+ * immediately resume it here (or stand by if another tab holds the active lease).
+ */
+export function maybeResumeAutoMarketMonitor(): void {
+  bindUnloadRelease();
+  if (!isAutoMonitorIntentActive()) {
+    appRuntime.setBackgroundNotice('');
+    return;
+  }
   if (gachaStore.getAutoMonitorState().running) return;
 
-  const initialAuto = gachaStore.getConfig().autoMarket;
-  const enabledInitial = OFFICIAL_SSR_TITLES.filter((t) => initialAuto.rules[t.name]?.enabled);
-  if (enabledInitial.length === 0) {
-    gachaStore.pushAutoMonitorEvent('warn', '请先至少开启 1 个 SSR 称号的自动化开关后再启动');
-    appRuntime.log('warn', '自动盯盘', '未开启任何 SSR 自动化开关，无法启动');
+  if (!isLeaseHeldByOtherTab(TAB_ID)) {
+    appRuntime.setBackgroundNotice('');
+    gachaStore.reloadPersistedMonitorSession();
+    void startAutoMarketMonitor({ resume: true });
     return;
   }
 
+  // Another tab is currently the active leader; watch periodically so this tab seamlessly takes over if leader closes
+  appRuntime.setBackgroundNotice('盯盘中 (他页)');
+  if (!standbyTimer) {
+    standbyTimer = setInterval(() => {
+      if (!isAutoMonitorIntentActive()) {
+        if (standbyTimer) {
+          clearInterval(standbyTimer);
+          standbyTimer = null;
+        }
+        appRuntime.setBackgroundNotice('');
+        gachaStore.reloadPersistedMonitorSession();
+        return;
+      }
+      gachaStore.reloadPersistedMonitorSession();
+      if (!gachaStore.getAutoMonitorState().running && !isLeaseHeldByOtherTab(TAB_ID)) {
+        if (standbyTimer) {
+          clearInterval(standbyTimer);
+          standbyTimer = null;
+        }
+        appRuntime.setBackgroundNotice('');
+        void startAutoMarketMonitor({ resume: true });
+      }
+    }, 4000);
+  }
+}
+
+export async function startAutoMarketMonitor(options?: { resume?: boolean }): Promise<void> {
+  bindUnloadRelease();
+  if (gachaStore.getAutoMonitorState().running) return;
+
+  const isResume = Boolean(options?.resume);
+  const initialAuto = gachaStore.getConfig().autoMarket;
+  const enabledInitial = OFFICIAL_SSR_TITLES.filter((t) => initialAuto.rules[t.name]?.enabled);
+  if (enabledInitial.length === 0) {
+    if (!isResume) {
+      gachaStore.pushAutoMonitorEvent('warn', '请先至少开启 1 个 SSR 称号的自动化开关后再启动');
+      appRuntime.log('warn', '自动盯盘', '未开启任何 SSR 自动化开关，无法启动');
+    } else {
+      setAutoMonitorIntentActive(false);
+    }
+    return;
+  }
+
+  if (!tryAcquireMonitorLease(TAB_ID)) {
+    if (!isResume) {
+      gachaStore.pushAutoMonitorEvent('warn', '检测到另一个 linux.sb 标签页已在运行自动盯盘，已避免重复执行');
+    }
+    maybeResumeAutoMarketMonitor();
+    return;
+  }
+
+  appRuntime.setBackgroundNotice('');
   let controller;
   try {
     controller = appRuntime.beginBackgroundTask('自动盯盘监控中');
   } catch (err) {
+    releaseMonitorLease(TAB_ID);
     const msg = err instanceof Error ? err.message : String(err);
     gachaStore.pushAutoMonitorEvent('error', msg);
     return;
   }
 
-  gachaStore.resetAutoMonitorSession();
+  setAutoMonitorIntentActive(true);
+  if (!isResume) {
+    gachaStore.resetAutoMonitorSession();
+  }
   gachaStore.updateAutoMonitorState({ running: true, paused: false });
   const dryMode = appRuntime.getSettings().dryRun;
   gachaStore.pushAutoMonitorEvent(
     dryMode ? 'dryrun' : 'info',
-    `已启动后台自动盯盘（${dryMode ? 'Dry-Run 模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个 SSR，其他页面可正常操作`,
+    isResume
+      ? `跨页自动续跑后台盯盘（${dryMode ? '模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个 SSR`
+      : `已启动后台自动盯盘（${dryMode ? 'Dry-Run 模拟模式' : '实盘模式'}），全站切页不中断，其他操作不受阻`,
   );
 
   let consecutiveErrors = 0;
+  let stoppedRemotely = false;
+  const heartbeatTimer = setInterval(() => {
+    if (controller.isAborted) return;
+    if (!isAutoMonitorIntentActive()) {
+      stoppedRemotely = true;
+      controller.abort();
+      return;
+    }
+    if (!renewMonitorLease(TAB_ID)) {
+      stoppedRemotely = true;
+      controller.abort();
+    }
+  }, 4000);
 
   try {
     while (!controller.isAborted) {
       await controller.checkpoint();
+      if (!isAutoMonitorIntentActive()) break;
+      if (!renewMonitorLease(TAB_ID)) {
+        gachaStore.pushAutoMonitorEvent('info', '另一标签页已接管盯盘，本页自动转入待命');
+        break;
+      }
+
       await waitForForegroundIdle(controller);
 
       const config = gachaStore.getConfig();
@@ -82,6 +228,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
       const enabledTitles = OFFICIAL_SSR_TITLES.filter((t) => autoCfg.rules[t.name]?.enabled);
 
       if (enabledTitles.length === 0) {
+        setAutoMonitorIntentActive(false);
         gachaStore.pushAutoMonitorEvent('warn', '所有称号自动化开关均已关闭，自动停止盯盘');
         break;
       }
@@ -92,6 +239,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
       try {
         const mine = await gachaStore.service.fetchMarketMine(controller);
+        renewMonitorLease(TAB_ID);
         gachaStore.setMarketMineData(mine.publishable, mine.myListings);
         let currentBalance = mine.balance ?? gachaStore.getBalance();
         if (currentBalance !== null) gachaStore.setBalance(currentBalance);
@@ -101,7 +249,10 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
         for (let idx = 0; idx < enabledTitles.length; idx++) {
           await controller.checkpoint();
+          if (!isAutoMonitorIntentActive()) break;
+          renewMonitorLease(TAB_ID);
           await waitForForegroundIdle(controller);
+
           const title = enabledTitles[idx];
           const liveConfig = gachaStore.getConfig();
           const liveAuto = liveConfig.autoMarket;
@@ -118,12 +269,12 @@ export async function startAutoMarketMonitor(): Promise<void> {
             { q: title.name, rarity: 'ssr', sort: 'price_asc', p: 1 },
             controller,
           );
+          renewMonitorLease(TAB_ID);
           if (pageData.balance !== null) {
             currentBalance = pageData.balance;
             gachaStore.setBalance(currentBalance);
           }
 
-          // Keep shared market summary fresh for other tabs too
           const summary = summarizeTitleMarket(title, pageData.listings, todayRecyclePrice);
           gachaStore.setMarketSummary(summary);
 
@@ -138,7 +289,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
           const monitorState = gachaStore.getAutoMonitorState();
 
           if (myActive && myActive.totalRemaining > 0) {
-            // === Branch A: Own active listing exists -> Auto-Reprice channel (mutually exclusive with buy) ===
+            // === Branch A: Own active listing exists -> Auto-Reprice channel ===
             const myLowestPrice = Math.min(...myActive.listings.map((l) => l.unitPrice));
             const decision = evaluateAutoReprice({
               myLowestPrice,
@@ -159,9 +310,9 @@ export async function startAutoMarketMonitor(): Promise<void> {
                 : 0;
               const desiredQty = myActive.totalRemaining + extraBagQty;
 
-              // Step 1: cancel existing active listings of this SSR
               for (const listing of myActive.listings) {
                 await controller.checkpoint();
+                renewMonitorLease(TAB_ID);
                 await gachaStore.service.cancelListing(
                   {
                     listingId: listing.listingId,
@@ -172,11 +323,11 @@ export async function startAutoMarketMonitor(): Promise<void> {
                 );
               }
 
-              // Step 2: refresh stock in live mode to obtain exact returned quantity & titleId
               let resolvedTitleId = bagItem?.titleId ?? 0;
               let finalQty = desiredQty;
               if (!isDryRun) {
                 const afterCancel = await gachaStore.service.fetchMarketMine(controller);
+                renewMonitorLease(TAB_ID);
                 gachaStore.setMarketMineData(afterCancel.publishable, afterCancel.myListings);
                 const freshItem = afterCancel.publishable.find(
                   (p) => p.rarity === 'ssr' && p.name === title.name,
@@ -203,10 +354,10 @@ export async function startAutoMarketMonitor(): Promise<void> {
                 finalQty = Math.min(freshItem.sellable, desiredQty);
               }
 
-              // Step 3: re-list at targetPrice (auto-chunked <= 1000)
               const chunks = splitPublishQuantity(finalQty);
               for (const qty of chunks) {
                 await controller.checkpoint();
+                renewMonitorLease(TAB_ID);
                 await gachaStore.service.publishListing(
                   {
                     titleId: resolvedTitleId,
@@ -276,6 +427,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
               for (const order of buyPlan.items) {
                 await controller.checkpoint();
+                renewMonitorLease(TAB_ID);
                 try {
                   const res = await gachaStore.service.buyListing(
                     {
@@ -314,7 +466,6 @@ export async function startAutoMarketMonitor(): Promise<void> {
                     `[抄底] ${res.dryRun ? '[模拟] ' : ''}买入 ${title.icon}${title.name} ×${order.buyQty} @ ${order.listing.unitPrice}（-${formatNumber(order.cost)} 积分）`,
                   );
                 } catch (buyErr) {
-                  // Fatal errors (429 / 401 / abort) must propagate to circuit breaker
                   if (
                     buyErr instanceof TaskAbortedError ||
                     (buyErr instanceof SiteRequestError && (buyErr.status === 429 || buyErr.status === 401))
@@ -371,6 +522,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
         }
         const errMsg = roundErr instanceof Error ? roundErr.message : String(roundErr);
         if (roundErr instanceof SiteRequestError && (roundErr.status === 429 || roundErr.status === 401)) {
+          setAutoMonitorIntentActive(false);
           gachaStore.pushAutoMonitorEvent('error', `触发风控/登录保护，已立即熔断停止：${errMsg}`);
           appRuntime.log('error', '自动盯盘', errMsg);
           break;
@@ -382,12 +534,12 @@ export async function startAutoMarketMonitor(): Promise<void> {
         );
         appRuntime.log('error', '自动盯盘', errMsg);
         if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          setAutoMonitorIntentActive(false);
           gachaStore.pushAutoMonitorEvent('error', `连续异常达 ${MAX_CONSECUTIVE_ERRORS} 次，已自动熔断停止`);
           break;
         }
       }
 
-      // Sleep randomized round interval while keeping Pause / Abort instantly responsive
       const latestAuto = gachaStore.getConfig().autoMarket;
       const waitSec = randomInRange({
         min: Math.max(5, latestAuto.intervalMinSec),
@@ -398,18 +550,26 @@ export async function startAutoMarketMonitor(): Promise<void> {
         enabledTitles.length,
         `第 ${nextRound} 轮完成，${waitSec}s 后下一轮`,
       );
-      await controller.sleep(waitSec * 1000);
+      const keepGoing = await sleepWithHeartbeat(controller, waitSec * 1000);
+      if (!keepGoing) break;
     }
   } catch (err) {
     if (err instanceof TaskAbortedError) {
-      gachaStore.pushAutoMonitorEvent('warn', '已手动停止自动盯盘');
-      appRuntime.log('warn', '自动盯盘', '已手动停止自动盯盘');
+      if (!stoppedRemotely) {
+        setAutoMonitorIntentActive(false);
+        gachaStore.pushAutoMonitorEvent('warn', '已手动停止自动盯盘');
+        appRuntime.log('warn', '自动盯盘', '已手动停止自动盯盘');
+      } else {
+        gachaStore.pushAutoMonitorEvent('info', '检测到其他标签页已停止或接管盯盘，本页已退出监控');
+      }
     } else {
       const msg = err instanceof Error ? err.message : String(err);
       gachaStore.pushAutoMonitorEvent('error', `监控异常终止：${msg}`);
       appRuntime.log('error', '自动盯盘', msg);
     }
   } finally {
+    clearInterval(heartbeatTimer);
+    releaseMonitorLease(TAB_ID);
     gachaStore.updateAutoMonitorState({ running: false, paused: false });
     appRuntime.endBackgroundTask(controller);
   }

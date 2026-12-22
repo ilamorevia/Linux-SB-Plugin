@@ -12,6 +12,7 @@ export class AppRuntime {
   private logs: LogEntry[] = [];
   private taskState: TaskState = { running: false, paused: false, label: '' };
   private bgTaskState: TaskState = { running: false, paused: false, label: '' };
+  private backgroundNotice = '';
   private statusSummary = '';
   private activeController: TaskController | null = null;
   private bgController: TaskController | null = null;
@@ -148,6 +149,17 @@ export class AppRuntime {
   // Independent background task channel (e.g. Auto Market Monitor) that never blocks foreground tabs
   getBackgroundTaskState(): TaskState {
     return this.bgTaskState;
+  }
+
+  getBackgroundNotice(): string {
+    return this.backgroundNotice;
+  }
+
+  setBackgroundNotice(text: string): void {
+    if (this.backgroundNotice !== text) {
+      this.backgroundNotice = text;
+      this.emit();
+    }
   }
 
   beginBackgroundTask(label: string): TaskController {

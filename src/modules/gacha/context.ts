@@ -1,6 +1,7 @@
 import { appRuntime } from '../../core/runtime';
 import { formatNumber, uid } from '../../core/utils';
 import { createEmptyForgeStats, createEmptyPullStats } from './logic';
+import { loadPersistedMonitorSession, savePersistedMonitorSession } from './monitorLease';
 import { GachaService } from './service';
 import {
   loadForgeStats,
@@ -89,6 +90,21 @@ export class GachaStore {
     this.historyStats = loadPullStats();
     this.sessionStats = createEmptyPullStats();
     this.forgeStats = loadForgeStats();
+
+    const savedMonitor = loadPersistedMonitorSession();
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      round: savedMonitor.round ?? 0,
+      repriceCount: savedMonitor.repriceCount ?? 0,
+      buyOrderCount: savedMonitor.buyOrderCount ?? 0,
+      buyTotalQty: savedMonitor.buyTotalQty ?? 0,
+      buyTotalSpent: savedMonitor.buyTotalSpent ?? 0,
+      boughtByTitle: savedMonitor.boughtByTitle ?? {},
+      lastRepriceAt: savedMonitor.lastRepriceAt ?? {},
+      snapshots: savedMonitor.snapshots ?? {},
+      events: Array.isArray(savedMonitor.events) ? savedMonitor.events : [],
+      lastRoundAt: savedMonitor.lastRoundAt ?? null,
+    };
   }
 
   subscribe(fn: Listener): () => void {
@@ -165,6 +181,7 @@ export class GachaStore {
       ...this.autoMonitor,
       ...patch,
     };
+    savePersistedMonitorSession(this.autoMonitor);
     this.emit();
   }
 
@@ -176,6 +193,7 @@ export class GachaStore {
         [snapshot.name]: snapshot,
       },
     };
+    savePersistedMonitorSession(this.autoMonitor);
     this.emit();
   }
 
@@ -190,6 +208,7 @@ export class GachaStore {
       ...this.autoMonitor,
       events: [entry, ...this.autoMonitor.events].slice(0, 80),
     };
+    savePersistedMonitorSession(this.autoMonitor);
     this.emit();
   }
 
@@ -204,6 +223,26 @@ export class GachaStore {
       boughtByTitle: {},
       events: [],
       lastRoundAt: null,
+    };
+    savePersistedMonitorSession(this.autoMonitor);
+    this.emit();
+  }
+
+  reloadPersistedMonitorSession(): void {
+    if (this.autoMonitor.running) return;
+    const savedMonitor = loadPersistedMonitorSession();
+    this.autoMonitor = {
+      ...this.autoMonitor,
+      round: savedMonitor.round ?? 0,
+      repriceCount: savedMonitor.repriceCount ?? 0,
+      buyOrderCount: savedMonitor.buyOrderCount ?? 0,
+      buyTotalQty: savedMonitor.buyTotalQty ?? 0,
+      buyTotalSpent: savedMonitor.buyTotalSpent ?? 0,
+      boughtByTitle: savedMonitor.boughtByTitle ?? {},
+      lastRepriceAt: savedMonitor.lastRepriceAt ?? {},
+      snapshots: savedMonitor.snapshots ?? {},
+      events: Array.isArray(savedMonitor.events) ? savedMonitor.events : [],
+      lastRoundAt: savedMonitor.lastRoundAt ?? null,
     };
     this.emit();
   }

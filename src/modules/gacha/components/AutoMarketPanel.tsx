@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
+import { isAutoMonitorHeldByOtherTab } from '../autoMonitor';
 import { gachaStore } from '../context';
 import { groupActiveSsrListingsByTitle } from '../logic';
 import { MARKET_MAX_PRICE, OFFICIAL_SSR_TITLES } from '../types';
@@ -22,6 +23,7 @@ export function AutoMarketPanel() {
   const autoCfg = config.autoMarket;
   const settings = appRuntime.getSettings();
   const monitor = gachaStore.getAutoMonitorState();
+  const heldByOther = isAutoMonitorHeldByOtherTab();
   const myListings = gachaStore.getMarketMyListings();
   const activeByName = groupActiveSsrListingsByTitle(myListings);
   const summaries = gachaStore.getMarketSummaries();
@@ -42,14 +44,28 @@ export function AutoMarketPanel() {
           <span>
             自动盯盘总览（严格互斥：已上架走调价 · 未上架走抄底）
           </span>
-          <span class={`lsb-pill ${monitor.running ? (appRuntime.getBackgroundTaskState().paused ? 'warn' : 'live') : settings.dryRun ? 'dry' : 'neutral'}`}>
+          <span
+            class={`lsb-pill ${
+              monitor.running
+                ? appRuntime.getBackgroundTaskState().paused
+                  ? 'warn'
+                  : 'live'
+                : heldByOther
+                  ? 'info'
+                  : settings.dryRun
+                    ? 'dry'
+                    : 'neutral'
+            }`}
+          >
             {monitor.running
               ? appRuntime.getBackgroundTaskState().paused
                 ? `已暂停 · 第 ${monitor.round} 轮`
                 : `后台监控中 · 第 ${monitor.round} 轮`
-              : settings.dryRun
-                ? '待机 · 模拟模式'
-                : '待机'}
+              : heldByOther
+                ? `另一标签页监控中 · 第 ${monitor.round} 轮`
+                : settings.dryRun
+                  ? '待机 · 模拟模式'
+                  : '待机'}
           </span>
         </div>
 

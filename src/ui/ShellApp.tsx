@@ -9,16 +9,19 @@ import { formatTime } from '../core/utils';
 interface ShellAppProps {
   tabs: PluginTabDefinition[];
   initialTabId?: string;
+  /** When set (e.g. on non-/gacha pages while background monitor is running), use page-local collapse state without overwriting persisted panelCollapsed. */
+  initialCollapsed?: boolean;
 }
 
 type ResizeDir = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se';
 
-export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
+export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps) {
   const [, setTick] = useState(0);
   const [theme, setTheme] = useState<ThemeMode>(() => detectSiteTheme());
   const [activeTabId, setActiveTabId] = useState<string>(initialTabId || tabs[0]?.id || '');
   const [showLogs, setShowLogs] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const [localCollapsed, setLocalCollapsed] = useState<boolean>(initialCollapsed ?? false);
   const dragRef = useRef<{ startX: number; startY: number; right: number; bottom: number } | null>(null);
 
   useEffect(() => {
@@ -33,10 +36,20 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const bgTaskState = appRuntime.getBackgroundTaskState();
+  const bgNotice = appRuntime.getBackgroundNotice();
   const statusSummary = appRuntime.getStatusSummary();
   const logs = appRuntime.getLogs();
   const errorLogCount = logs.filter((l) => l.level === 'error').length;
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  const useLocalCollapse = initialCollapsed !== undefined;
+  const isCollapsed = useLocalCollapse ? localCollapsed : settings.panelCollapsed;
+  const setCollapsed = (collapsed: boolean) => {
+    if (useLocalCollapse) {
+      setLocalCollapsed(collapsed);
+    } else {
+      appRuntime.updateSettings({ panelCollapsed: collapsed });
+    }
+  };
 
   const onDragStart = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -158,17 +171,19 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
 
   return (
     <div class={`lsb-root ${theme === 'dark' ? 'theme-dark' : 'theme-light'}`}>
-      {settings.panelCollapsed ? (
+      {isCollapsed ? (
         <button
           class="lsb-fab"
           style={posStyle}
-          onClick={() => appRuntime.updateSettings({ panelCollapsed: false })}
+          onClick={() => setCollapsed(false)}
         >
           <span class="lsb-app-icon" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
           <span>Linux SB 助手</span>
           <span class={`lsb-fab-dot ${settings.dryRun ? 'dry' : ''}`} />
-          {(taskState.running || bgTaskState.running) && (
-            <span class="lsb-pill info">{taskState.running ? '运行中' : '盯盘中'}</span>
+          {(taskState.running || bgTaskState.running || bgNotice) && (
+            <span class="lsb-pill info">
+              {taskState.running ? '运行中' : bgTaskState.running ? '盯盘中' : bgNotice}
+            </span>
           )}
         </button>
       ) : (
@@ -195,7 +210,7 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
                   class="lsb-traffic-btn minimize"
                   title="收起为悬浮胶囊"
                   aria-label="收起为悬浮胶囊"
-                  onClick={() => appRuntime.updateSettings({ panelCollapsed: true })}
+                  onClick={() => setCollapsed(true)}
                 />
               </div>
               <span class="lsb-app-icon sm" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
@@ -231,7 +246,7 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
               <button
                 class="lsb-btn sm ghost"
                 title="收起"
-                onClick={() => appRuntime.updateSettings({ panelCollapsed: true })}
+                onClick={() => setCollapsed(true)}
               >
                 收起
               </button>
@@ -338,6 +353,11 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
                   <span>{statusSummary || '就绪'}</span>
                   <span>·</span>
                   <span>{settings.dryRun ? 'Dry-Run 模拟（不发真实 POST）' : '实盘模式'}</span>
+                  {bgNotice && (
+                    <span class="lsb-pill info" style={{ padding: '0 6px', fontSize: '10px' }}>
+                      {bgNotice}
+                    </span>
+                  )}
                 </div>
                 <div class="lsb-muted" style={{ fontSize: '11px' }} title="拖动面板四边或左上角可自由调整宽高">
                   {settings.panelDimensions.width}×{settings.panelDimensions.height}

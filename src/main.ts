@@ -48,7 +48,21 @@ function bootstrap(): void {
   const mountEl = document.createElement('div');
   shadow.appendChild(mountEl);
 
-  render(h(ShellApp, { tabs, initialTabId: inferInitialTabId(url.pathname) }), mountEl);
+  const isGachaRoute = url.pathname.startsWith('/gacha');
+  const initialTabId = inferInitialTabId(url.pathname) ?? (!isGachaRoute ? 'gacha-market' : undefined);
+
+  render(
+    h(ShellApp, {
+      tabs,
+      initialTabId,
+      initialCollapsed: isGachaRoute ? undefined : true,
+    }),
+    mountEl,
+  );
+
+  for (const mod of activeModules) {
+    mod.onActivate?.(url);
+  }
 }
 
 if (document.readyState === 'loading') {

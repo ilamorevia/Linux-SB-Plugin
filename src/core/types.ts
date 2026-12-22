@@ -48,6 +48,8 @@ export interface PluginModule {
   match: (url: URL) => boolean;
   /** Tabs contributed to the unified floating panel */
   getTabs: () => PluginTabDefinition[];
+  /** Optional lifecycle hook invoked once when the module is activated on a matching page */
+  onActivate?: (url: URL) => void;
   /** Export module-specific persisted data for backup */
   exportData?: () => unknown;
   /** Import module-specific persisted data from backup */
