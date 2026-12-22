@@ -42,8 +42,14 @@ export function AutoMarketPanel() {
           <span>
             自动盯盘总览（严格互斥：已上架走调价 · 未上架走抄底）
           </span>
-          <span class={`lsb-pill ${monitor.running ? 'live' : settings.dryRun ? 'dry' : 'neutral'}`}>
-            {monitor.running ? `监控中 · 第 ${monitor.round} 轮` : settings.dryRun ? '待机 · 模拟模式' : '待机'}
+          <span class={`lsb-pill ${monitor.running ? (appRuntime.getBackgroundTaskState().paused ? 'warn' : 'live') : settings.dryRun ? 'dry' : 'neutral'}`}>
+            {monitor.running
+              ? appRuntime.getBackgroundTaskState().paused
+                ? `已暂停 · 第 ${monitor.round} 轮`
+                : `后台监控中 · 第 ${monitor.round} 轮`
+              : settings.dryRun
+                ? '待机 · 模拟模式'
+                : '待机'}
           </span>
         </div>
 

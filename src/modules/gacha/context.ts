@@ -68,6 +68,7 @@ export class GachaStore {
 
   private autoMonitor: AutoMonitorRuntimeState = {
     running: false,
+    paused: false,
     round: 0,
     repriceCount: 0,
     buyOrderCount: 0,

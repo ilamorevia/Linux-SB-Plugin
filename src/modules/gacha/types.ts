@@ -345,6 +345,7 @@ export interface AutoMonitorTitleSnapshot {
 
 export interface AutoMonitorRuntimeState {
   running: boolean;
+  paused: boolean;
   round: number;
   repriceCount: number;
   buyOrderCount: number;

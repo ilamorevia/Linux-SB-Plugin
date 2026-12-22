@@ -32,6 +32,7 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
 
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
+  const bgTaskState = appRuntime.getBackgroundTaskState();
   const statusSummary = appRuntime.getStatusSummary();
   const logs = appRuntime.getLogs();
   const errorLogCount = logs.filter((l) => l.level === 'error').length;
@@ -139,9 +140,12 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
 
   const isCompactWidth = settings.panelDimensions.width < 660;
 
+  const activeStatusTask = taskState.running ? taskState : bgTaskState.running ? bgTaskState : null;
+  const isShowingBg = !taskState.running && bgTaskState.running;
+
   const progressPct =
-    taskState.progress && taskState.progress.total > 0
-      ? Math.min(100, Math.round((taskState.progress.current / taskState.progress.total) * 100))
+    activeStatusTask?.progress && activeStatusTask.progress.total > 0
+      ? Math.min(100, Math.round((activeStatusTask.progress.current / activeStatusTask.progress.total) * 100))
       : null;
 
   const togglePanelSize = () => {
@@ -163,7 +167,9 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
           <span class="lsb-app-icon" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
           <span>Linux SB 助手</span>
           <span class={`lsb-fab-dot ${settings.dryRun ? 'dry' : ''}`} />
-          {taskState.running && <span class="lsb-pill info">运行中</span>}
+          {(taskState.running || bgTaskState.running) && (
+            <span class="lsb-pill info">{taskState.running ? '运行中' : '盯盘中'}</span>
+          )}
         </button>
       ) : (
         <section
@@ -267,41 +273,61 @@ export function ShellApp({ tabs, initialTabId }: ShellAppProps) {
           )}
 
           <footer class="lsb-statusbar" aria-label="任务状态栏">
-            {taskState.running && (
+            {activeStatusTask && (
               <div class="lsb-status-progress-track">
                 <div
-                  class={`lsb-status-progress-fill ${taskState.paused ? 'paused' : ''} ${progressPct === null ? 'indeterminate' : ''}`}
+                  class={`lsb-status-progress-fill ${activeStatusTask.paused ? 'paused' : ''} ${progressPct === null ? 'indeterminate' : ''}`}
                   style={progressPct !== null ? { width: `${progressPct}%` } : undefined}
                 />
               </div>
             )}
 
-            {taskState.running ? (
+            {activeStatusTask ? (
               <>
-                <div class="lsb-status-left" title={taskState.label}>
-                  <span class={`lsb-status-dot ${taskState.paused ? 'paused' : 'running'}`} />
+                <div class="lsb-status-left" title={activeStatusTask.label}>
+                  <span class={`lsb-status-dot ${activeStatusTask.paused ? 'paused' : 'running'}`} />
                   <strong style={{ color: 'var(--lsb-text)' }}>
-                    {taskState.paused ? '已暂停' : '执行中'}
+                    {activeStatusTask.paused ? '已暂停' : isShowingBg ? '后台盯盘' : '执行中'}
                   </strong>
-                  <span>{taskState.label}</span>
-                  {taskState.progress && (
+                  <span>{activeStatusTask.label}</span>
+                  {activeStatusTask.progress && (
                     <span>
-                      ({taskState.progress.current}/{taskState.progress.total})
+                      ({activeStatusTask.progress.current}/{activeStatusTask.progress.total})
+                    </span>
+                  )}
+                  {!isShowingBg && bgTaskState.running && (
+                    <span class="lsb-pill neutral" style={{ padding: '0 6px', fontSize: '10px' }}>
+                      盯盘礼让中
                     </span>
                   )}
                 </div>
                 <div class="lsb-row" style={{ gap: '6px', flexWrap: 'nowrap' }}>
-                  {taskState.paused ? (
-                    <button class="lsb-btn sm primary" onClick={() => appRuntime.resumeTask()}>
+                  {activeStatusTask.paused ? (
+                    <button
+                      class="lsb-btn sm primary"
+                      onClick={() =>
+                        isShowingBg ? appRuntime.resumeBackgroundTask() : appRuntime.resumeTask()
+                      }
+                    >
                       继续
                     </button>
                   ) : (
-                    <button class="lsb-btn sm warn" onClick={() => appRuntime.pauseTask()}>
+                    <button
+                      class="lsb-btn sm warn"
+                      onClick={() =>
+                        isShowingBg ? appRuntime.pauseBackgroundTask() : appRuntime.pauseTask()
+                      }
+                    >
                       暂停
                     </button>
                   )}
-                  <button class="lsb-btn sm danger" onClick={() => appRuntime.abortTask()}>
-                    急停
+                  <button
+                    class="lsb-btn sm danger"
+                    onClick={() =>
+                      isShowingBg ? appRuntime.abortBackgroundTask() : appRuntime.abortTask()
+                    }
+                  >
+                    {isShowingBg ? '停止' : '急停'}
                   </button>
                 </div>
               </>

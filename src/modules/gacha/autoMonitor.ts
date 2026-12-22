@@ -16,6 +16,31 @@ import { OFFICIAL_SSR_TITLES } from './types';
 
 const MAX_CONSECUTIVE_ERRORS = 3;
 
+async function waitForForegroundIdle(controller: { isAborted: boolean; sleep: (ms: number) => Promise<void> }): Promise<void> {
+  let warned = false;
+  while (!controller.isAborted && appRuntime.getTaskState().running) {
+    if (!warned) {
+      warned = true;
+      appRuntime.setBackgroundTaskProgress(0, 0, '前台任务执行中，后台盯盘自动礼让等待...');
+    }
+    await controller.sleep(500);
+  }
+}
+
+export function pauseAutoMarketMonitor(): void {
+  appRuntime.pauseBackgroundTask();
+  gachaStore.updateAutoMonitorState({ paused: true });
+}
+
+export function resumeAutoMarketMonitor(): void {
+  appRuntime.resumeBackgroundTask();
+  gachaStore.updateAutoMonitorState({ paused: false });
+}
+
+export function stopAutoMarketMonitor(): void {
+  appRuntime.abortBackgroundTask();
+}
+
 export async function startAutoMarketMonitor(): Promise<void> {
   if (gachaStore.getAutoMonitorState().running) return;
 
@@ -29,7 +54,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
   let controller;
   try {
-    controller = appRuntime.beginTask('自动盯盘监控中');
+    controller = appRuntime.beginBackgroundTask('自动盯盘监控中');
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     gachaStore.pushAutoMonitorEvent('error', msg);
@@ -37,11 +62,11 @@ export async function startAutoMarketMonitor(): Promise<void> {
   }
 
   gachaStore.resetAutoMonitorSession();
-  gachaStore.updateAutoMonitorState({ running: true });
+  gachaStore.updateAutoMonitorState({ running: true, paused: false });
   const dryMode = appRuntime.getSettings().dryRun;
   gachaStore.pushAutoMonitorEvent(
     dryMode ? 'dryrun' : 'info',
-    `已启动自动盯盘（${dryMode ? 'Dry-Run 模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个 SSR`,
+    `已启动后台自动盯盘（${dryMode ? 'Dry-Run 模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个 SSR，其他页面可正常操作`,
   );
 
   let consecutiveErrors = 0;
@@ -49,6 +74,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
   try {
     while (!controller.isAborted) {
       await controller.checkpoint();
+      await waitForForegroundIdle(controller);
 
       const config = gachaStore.getConfig();
       const autoCfg = config.autoMarket;
@@ -62,7 +88,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
       const nextRound = gachaStore.getAutoMonitorState().round + 1;
       gachaStore.updateAutoMonitorState({ round: nextRound, lastRoundAt: Date.now() });
-      appRuntime.setTaskProgress(0, enabledTitles.length, `盯盘第 ${nextRound} 轮 · 同步我的排单`);
+      appRuntime.setBackgroundTaskProgress(0, enabledTitles.length, `盯盘第 ${nextRound} 轮 · 同步排单`);
 
       try {
         const mine = await gachaStore.service.fetchMarketMine(controller);
@@ -75,13 +101,14 @@ export async function startAutoMarketMonitor(): Promise<void> {
 
         for (let idx = 0; idx < enabledTitles.length; idx++) {
           await controller.checkpoint();
+          await waitForForegroundIdle(controller);
           const title = enabledTitles[idx];
           const liveConfig = gachaStore.getConfig();
           const liveAuto = liveConfig.autoMarket;
           const rule = liveAuto.rules[title.name];
           if (!rule?.enabled) continue;
 
-          appRuntime.setTaskProgress(
+          appRuntime.setBackgroundTaskProgress(
             idx,
             enabledTitles.length,
             `第 ${nextRound} 轮 · 检查 ${title.name} (${idx + 1}/${enabledTitles.length})`,
@@ -169,7 +196,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
                     lastActionNote: '撤回后无库存，已跳过重挂',
                     updatedAt: Date.now(),
                   });
-                  appRuntime.setTaskProgress(idx + 1, enabledTitles.length);
+                  appRuntime.setBackgroundTaskProgress(idx + 1, enabledTitles.length);
                   continue;
                 }
                 resolvedTitleId = freshItem.titleId;
@@ -334,7 +361,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
             }
           }
 
-          appRuntime.setTaskProgress(idx + 1, enabledTitles.length);
+          appRuntime.setBackgroundTaskProgress(idx + 1, enabledTitles.length);
         }
 
         consecutiveErrors = 0;
@@ -366,7 +393,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
         min: Math.max(5, latestAuto.intervalMinSec),
         max: Math.max(Math.max(5, latestAuto.intervalMinSec), latestAuto.intervalMaxSec),
       });
-      appRuntime.setTaskProgress(
+      appRuntime.setBackgroundTaskProgress(
         enabledTitles.length,
         enabledTitles.length,
         `第 ${nextRound} 轮完成，${waitSec}s 后下一轮`,
@@ -383,7 +410,7 @@ export async function startAutoMarketMonitor(): Promise<void> {
       appRuntime.log('error', '自动盯盘', msg);
     }
   } finally {
-    gachaStore.updateAutoMonitorState({ running: false });
-    appRuntime.endTask(controller);
+    gachaStore.updateAutoMonitorState({ running: false, paused: false });
+    appRuntime.endBackgroundTask(controller);
   }
 }

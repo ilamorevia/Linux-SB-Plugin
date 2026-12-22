@@ -11,8 +11,10 @@ export class AppRuntime {
   private settings: CoreSettings;
   private logs: LogEntry[] = [];
   private taskState: TaskState = { running: false, paused: false, label: '' };
+  private bgTaskState: TaskState = { running: false, paused: false, label: '' };
   private statusSummary = '';
   private activeController: TaskController | null = null;
+  private bgController: TaskController | null = null;
   private listeners = new Set<Listener>();
   readonly client: SiteClient;
 
@@ -140,6 +142,60 @@ export class AppRuntime {
     if (this.activeController) {
       this.log('warn', 'core', `手动急停任务：${this.taskState.label}`);
       this.activeController.abort();
+    }
+  }
+
+  // Independent background task channel (e.g. Auto Market Monitor) that never blocks foreground tabs
+  getBackgroundTaskState(): TaskState {
+    return this.bgTaskState;
+  }
+
+  beginBackgroundTask(label: string): TaskController {
+    if (this.bgController && !this.bgController.isAborted) {
+      throw new Error(`已有后台监控正在运行：${this.bgTaskState.label}`);
+    }
+    const controller = new TaskController(() => {
+      this.bgTaskState = {
+        ...this.bgTaskState,
+        paused: controller.isPaused,
+      };
+      this.emit();
+    });
+    this.bgController = controller;
+    this.bgTaskState = { running: true, paused: false, label };
+    this.emit();
+    return controller;
+  }
+
+  setBackgroundTaskProgress(current: number, total: number, label?: string): void {
+    this.bgTaskState = {
+      ...this.bgTaskState,
+      label: label ?? this.bgTaskState.label,
+      progress: total > 0 ? { current, total } : undefined,
+    };
+    this.emit();
+  }
+
+  endBackgroundTask(controller: TaskController): void {
+    if (this.bgController === controller) {
+      this.bgController = null;
+      this.bgTaskState = { running: false, paused: false, label: '' };
+      this.emit();
+    }
+  }
+
+  pauseBackgroundTask(): void {
+    this.bgController?.pause();
+  }
+
+  resumeBackgroundTask(): void {
+    this.bgController?.resume();
+  }
+
+  abortBackgroundTask(): void {
+    if (this.bgController) {
+      this.log('warn', 'core', `手动停止后台监控：${this.bgTaskState.label}`);
+      this.bgController.abort();
     }
   }
 }

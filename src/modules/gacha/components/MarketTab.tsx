@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
-import { startAutoMarketMonitor } from '../autoMonitor';
+import {
+  pauseAutoMarketMonitor,
+  resumeAutoMarketMonitor,
+  startAutoMarketMonitor,
+  stopAutoMarketMonitor,
+} from '../autoMonitor';
 import { gachaStore } from '../context';
 import {
   calcDefaultSellQuantity,
@@ -1545,23 +1550,23 @@ export function MarketTab() {
             <div class="lsb-row">
               {autoMonitor.running ? (
                 <>
-                  {taskState.paused ? (
-                    <button class="lsb-btn primary" onClick={() => appRuntime.resumeTask()}>
+                  {appRuntime.getBackgroundTaskState().paused ? (
+                    <button class="lsb-btn primary" onClick={resumeAutoMarketMonitor}>
                       继续盯盘
                     </button>
                   ) : (
-                    <button class="lsb-btn warn" onClick={() => appRuntime.pauseTask()}>
+                    <button class="lsb-btn warn" onClick={pauseAutoMarketMonitor}>
                       暂停盯盘
                     </button>
                   )}
-                  <button class="lsb-btn danger" onClick={() => appRuntime.abortTask()}>
+                  <button class="lsb-btn danger" onClick={stopAutoMarketMonitor}>
                     停止盯盘
                   </button>
                 </>
               ) : (
                 <button
                   class="lsb-btn primary"
-                  disabled={taskState.running || enabledAutoCount === 0}
+                  disabled={enabledAutoCount === 0}
                   onClick={() => void startAutoMarketMonitor()}
                 >
                   {settings.dryRun ? '启动模拟盯盘' : '启动自动盯盘'}
