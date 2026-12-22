@@ -131,6 +131,9 @@ describe('Cloud stats incremental delta & GitHub Actions aggregation', () => {
     const pending = preparePendingCloudUpload(pull, forge)!;
     const issue = buildGithubUploadIssue(pending);
     expect(issue.title).toContain('[stats-upload]');
+    expect(issue.urlTooLong).toBe(false);
+    expect(issue.url).toContain('&body=');
+    expect(issue.jsonText).toContain('"v":2');
 
     const extracted = extractStatsJsonFromIssueBody(issue.body);
     const validated = validateUploadPayload(extracted);
@@ -168,6 +171,50 @@ describe('Cloud stats incremental delta & GitHub Actions aggregation', () => {
         forgeDelta: null,
       }),
     ).toThrow();
+  });
+
+  it('keeps Issue URL compact and always includes body even with 40+ Chinese titles', () => {
+    let pull = createEmptyPullStats();
+    const pullItems = [
+      ...Array.from({ length: 8 }, (_, i) => ({ name: `普通称号${i}`, icon: '🚶', rarity: 'n' as const, count: 20 })),
+      ...Array.from({ length: 10 }, (_, i) => ({ name: `稀有称号${i}`, icon: '💬', rarity: 'r' as const, count: 5 })),
+      ...Array.from({ length: 10 }, (_, i) => ({ name: `史诗称号${i}`, icon: '✨', rarity: 'sr' as const, count: 2 })),
+      ...Array.from({ length: 7 }, (_, i) => ({ name: `传说称号${i}`, icon: '🍀', rarity: 'ssr' as const, count: 1 })),
+    ];
+    pull = mergePullIntoStats(pull, pullItems, 2, 1600, 200);
+
+    let forge = createEmptyForgeStats();
+    forge = mergeForgeOutcomeIntoStats(
+      forge,
+      'n',
+      50,
+      150,
+      Array.from({ length: 10 }, (_, i) => ({ name: `稀有称号${i}`, icon: '💬', rarity: 'r' as const, count: 5 })),
+    );
+    forge = mergeForgeOutcomeIntoStats(
+      forge,
+      'r',
+      30,
+      90,
+      Array.from({ length: 10 }, (_, i) => ({ name: `史诗称号${i}`, icon: '✨', rarity: 'sr' as const, count: 3 })),
+    );
+    forge = mergeForgeOutcomeIntoStats(
+      forge,
+      'sr',
+      7,
+      56,
+      Array.from({ length: 7 }, (_, i) => ({ name: `传说称号${i}`, icon: '🍀', rarity: 'ssr' as const, count: 1 })),
+    );
+
+    const pending = preparePendingCloudUpload(pull, forge)!;
+    const issue = buildGithubUploadIssue(pending);
+    expect(issue.urlTooLong).toBe(false);
+    expect(issue.url).toContain('&body=');
+    expect(issue.url.length).toBeLessThan(5500);
+
+    const validated = validateUploadPayload(extractStatsJsonFromIssueBody(issue.body));
+    const merged = mergeDeltaIntoLedger(createEmptyLedger(), validated, 'tester');
+    expect(merged.duplicate).toBe(false);
   });
 
   it('classifies probability difference tones cleanly', () => {

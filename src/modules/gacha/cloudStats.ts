@@ -335,6 +335,44 @@ export function discardPendingCloudUpload(): void {
   savePendingUpload(null);
 }
 
+/**
+ * Serialize incremental payload into compact v2 tuple JSON so GitHub Issue URLs
+ * always stay well below browser/GitHub query length limits even with 50+ Chinese titles.
+ */
+export function buildCompactUploadJson(payload: CloudStatsDeltaPayload): string {
+  const compact: Record<string, unknown> = {
+    v: 2,
+    id: payload.batchId,
+    c: payload.contributorId,
+  };
+
+  if (payload.pullDelta && payload.pullDelta.totalBatches > 0) {
+    const tuples = Object.values(payload.pullDelta.byTitle)
+      .filter((item) => item.count > 0)
+      .map((item) => [item.rarity, item.name, item.count]);
+    compact.p = [payload.pullDelta.totalBatches, tuples];
+  }
+
+  if (payload.forgeDelta) {
+    const fObj: Record<string, [number, Array<[string, number]>]> = {};
+    for (const tier of FORGE_TIER_ORDER) {
+      const t = payload.forgeDelta.tiers[tier];
+      if (!t || t.totalForges <= 0) continue;
+      const tuples: Array<[string, number]> = Object.values(t.byTitle)
+        .filter((item) => item.count > 0)
+        .map((item) => [item.name, item.count]);
+      if (tuples.length > 0) {
+        fObj[tier] = [t.totalForges, tuples];
+      }
+    }
+    if (Object.keys(fObj).length > 0) {
+      compact.f = fObj;
+    }
+  }
+
+  return JSON.stringify(compact);
+}
+
 export function buildGithubUploadIssue(pending: PendingCloudUpload): {
   title: string;
   body: string;
@@ -348,10 +386,9 @@ export function buildGithubUploadIssue(pending: PendingCloudUpload): {
   if (pending.addedForges > 0) parts.push(`+${pending.addedForges}熔炼`);
   const summaryLabel = parts.join(' / ') || '增量统计';
   const title = `[stats-upload] ${summaryLabel} (${pending.payload.batchId})`;
-  const jsonText = JSON.stringify(pending.payload);
+  const jsonText = buildCompactUploadJson(pending.payload);
   const body = [
-    `> 由 Linux SB 称号助手自动生成的增量概率统计包（仅包含本次增量，批次 \`${pending.payload.batchId}\`）。`,
-    '> 直接点击下方 **Create / Submit new issue** 即可，GitHub Actions 将自动校验去重并汇总全服概率后关闭本 Issue。',
+    '自动统计增量包，直接点击下方 Submit / Create 提交即可：',
     '',
     '```json',
     jsonText,

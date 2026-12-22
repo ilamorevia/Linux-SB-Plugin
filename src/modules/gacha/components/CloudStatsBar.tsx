@@ -5,16 +5,26 @@ import { buildGithubUploadIssue, getUnuploadedDeltaSummary } from '../cloudStats
 import { gachaStore } from '../context';
 import type { ProbabilityComparison } from '../types';
 
-export function ProbDiffBadge({ comparison }: { comparison: ProbabilityComparison | null }) {
-  if (!comparison) {
+export function ProbValueBadge({
+  localPct,
+  comparison,
+}: {
+  localPct: number | null;
+  comparison: ProbabilityComparison | null;
+}) {
+  if (localPct === null) {
     return <span class="lsb-muted">-</span>;
+  }
+  const text = `${localPct.toFixed(2)}%`;
+  if (!comparison) {
+    return <span class="lsb-num">{text}</span>;
   }
   return (
     <span
       class={`lsb-prob-diff ${comparison.tone}`}
-      title={`我的 ${comparison.localPct.toFixed(2)}% − 云端 ${comparison.cloudPct.toFixed(2)}% = ${comparison.diffText}`}
+      title={`我的 ${comparison.localPct.toFixed(2)}% · 云端 ${comparison.cloudPct.toFixed(2)}%（${comparison.diffText}）`}
     >
-      {comparison.diffText}
+      {text}
     </span>
   );
 }

@@ -8,12 +8,13 @@ import { buildForgeTierPlan, exportForgeStatsToCsv } from '../logic';
 import {
   FORGE_RULES,
   FORGE_TIER_ORDER,
+  OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
   type ForgeSourceRarity,
   type ForgeTierPlanSummary,
   type PulledTitleCount,
 } from '../types';
-import { CloudStatsBar, ProbDiffBadge } from './CloudStatsBar';
+import { CloudStatsBar, ProbValueBadge } from './CloudStatsBar';
 
 export function ForgeTab() {
   const [, setTick] = useState(0);
@@ -150,10 +151,19 @@ export function ForgeTab() {
     ? cloudTierStats.totalProduced || cloudTierStats.totalForges
     : 0;
 
+  const forgeIconLookup = new Map<string, string>();
+  for (const t of OFFICIAL_SSR_TITLES) forgeIconLookup.set(t.name, t.icon);
+  for (const c of gachaStore.getCatalog()) {
+    if (c.icon) forgeIconLookup.set(c.name, c.icon);
+  }
+  for (const item of Object.values(activeTierStats.byTitle)) {
+    if (item.icon) forgeIconLookup.set(item.name, item.icon);
+  }
+
   const forgeTitleUnion = new Map<string, { item: PulledTitleCount; localCount: number; cloudCount: number }>();
   for (const item of Object.values(activeTierStats.byTitle)) {
     forgeTitleUnion.set(item.name, {
-      item,
+      item: { ...item, icon: item.icon || forgeIconLookup.get(item.name) || '' },
       localCount: item.count,
       cloudCount: cloudTierStats?.byTitle[item.name]?.count ?? 0,
     });
@@ -162,7 +172,7 @@ export function ForgeTab() {
     for (const cItem of Object.values(cloudTierStats.byTitle)) {
       if (!forgeTitleUnion.has(cItem.name)) {
         forgeTitleUnion.set(cItem.name, {
-          item: { ...cItem, count: 0 },
+          item: { ...cItem, icon: cItem.icon || forgeIconLookup.get(cItem.name) || '', count: 0 },
           localCount: 0,
           cloudCount: cItem.count,
         });
@@ -402,13 +412,12 @@ export function ForgeTab() {
                   <th>本地数量</th>
                   <th>我的概率</th>
                   <th>云端概率</th>
-                  <th>对比差值</th>
                 </tr>
               </thead>
               <tbody>
                 {activeTierTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={6} class="lsb-muted">
+                    <td colSpan={5} class="lsb-muted">
                       该档位暂无熔炼统计记录（实盘熔炼会自动按档累计，也可点击「同步云端」查看全服概率）
                     </td>
                   </tr>
@@ -430,13 +439,10 @@ export function ForgeTab() {
                         </td>
                         <td>{formatNumber(localCount)}</td>
                         <td>
-                          <strong>{localPct !== null ? `${localPct.toFixed(2)}%` : '-'}</strong>
+                          <ProbValueBadge localPct={localPct} comparison={cmp} />
                         </td>
                         <td class="lsb-muted">
                           {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
-                        </td>
-                        <td>
-                          <ProbDiffBadge comparison={cmp} />
                         </td>
                       </tr>
                     );

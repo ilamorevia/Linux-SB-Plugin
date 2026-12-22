@@ -6,6 +6,7 @@ import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalPullTask, stopGlobalTask } from '../globalTasks';
 import { calcHitsFromCards, exportPullStatsToCsv, summarizePullStats } from '../logic';
 import {
+  OFFICIAL_SSR_TITLES,
   PULL_100_COST,
   PULL_100_COUNT,
   RARITY_LABELS,
@@ -13,7 +14,7 @@ import {
   type PulledTitleCount,
   type PullStatsRecord,
 } from '../types';
-import { CloudStatsBar, ProbDiffBadge } from './CloudStatsBar';
+import { CloudStatsBar, ProbValueBadge } from './CloudStatsBar';
 
 export function PullTab() {
   const [, setTick] = useState(0);
@@ -74,12 +75,21 @@ export function PullTab() {
   const cloudPull = community && community.pull.totalHits > 0 ? community.pull : null;
   const formatHits = (h: number) => (Number.isInteger(h) ? formatNumber(h) : h.toFixed(1));
 
+  const iconLookup = new Map<string, string>();
+  for (const t of OFFICIAL_SSR_TITLES) iconLookup.set(`ssr:${t.name}`, t.icon);
+  for (const c of gachaStore.getCatalog()) {
+    if (c.icon) iconLookup.set(`${c.rarity}:${c.name}`, c.icon);
+  }
+  for (const item of Object.values(stats.byTitle)) {
+    if (item.icon) iconLookup.set(`${item.rarity}:${item.name}`, item.icon);
+  }
+
   // Merge local titles with cloud titles so users can view cloud rates even before pulling
   const titleUnionMap = new Map<string, { item: PulledTitleCount; localCount: number; cloudCount: number }>();
   for (const item of Object.values(stats.byTitle)) {
     const key = `${item.rarity}:${item.name}`;
     titleUnionMap.set(key, {
-      item,
+      item: { ...item, icon: item.icon || iconLookup.get(key) || '' },
       localCount: item.count,
       cloudCount: cloudPull?.byTitle[key]?.count ?? 0,
     });
@@ -88,7 +98,7 @@ export function PullTab() {
     for (const [key, cItem] of Object.entries(cloudPull.byTitle)) {
       if (!titleUnionMap.has(key)) {
         titleUnionMap.set(key, {
-          item: { ...cItem, count: 0 },
+          item: { ...cItem, icon: cItem.icon || iconLookup.get(key) || '', count: 0 },
           localCount: 0,
           cloudCount: cItem.count,
         });
@@ -270,12 +280,11 @@ export function PullTab() {
                     <span class={`lsb-rarity ${feat.rarity}`}>{feat.label}</span>
                   </div>
                   <div class="lsb-stat-val">{formatNumber(count)} 张</div>
-                  <div class="lsb-muted lsb-num">{localPct.toFixed(2)}%</div>
+                  <div class="lsb-muted lsb-num">
+                    <ProbValueBadge localPct={localPct} comparison={cmp} />
+                  </div>
                   {cloudPct !== null && (
-                    <div class="lsb-stat-cloud">
-                      <span>云 {cloudPct.toFixed(2)}%</span>
-                      {cmp && <ProbDiffBadge comparison={cmp} />}
-                    </div>
+                    <div class="lsb-stat-cloud">云端 {cloudPct.toFixed(2)}%</div>
                   )}
                 </div>
               );
@@ -298,12 +307,11 @@ export function PullTab() {
                     </span>
                   </div>
                   <div class="lsb-stat-val">{formatHits(hits)} 次</div>
-                  <div class="lsb-muted lsb-num">{localPct.toFixed(2)}%</div>
+                  <div class="lsb-muted lsb-num">
+                    <ProbValueBadge localPct={localPct} comparison={cmp} />
+                  </div>
                   {cloudPct !== null && (
-                    <div class="lsb-stat-cloud">
-                      <span>云 {cloudPct.toFixed(2)}%</span>
-                      {cmp && <ProbDiffBadge comparison={cmp} />}
-                    </div>
+                    <div class="lsb-stat-cloud">云端 {cloudPct.toFixed(2)}%</div>
                   )}
                 </div>
               );
@@ -320,13 +328,12 @@ export function PullTab() {
                   <th>获得张数</th>
                   <th>我的占比</th>
                   <th>云端概率</th>
-                  <th>对比差值</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={7} class="lsb-muted">
+                    <td colSpan={6} class="lsb-muted">
                       暂无抽卡统计数据
                     </td>
                   </tr>
@@ -350,12 +357,11 @@ export function PullTab() {
                         </td>
                         <td>{formatHits(hits)}</td>
                         <td>{formatNumber(localCount)}</td>
-                        <td>{localPct !== null ? `${localPct.toFixed(2)}%` : '-'}</td>
+                        <td>
+                          <ProbValueBadge localPct={localPct} comparison={cmp} />
+                        </td>
                         <td class="lsb-muted">
                           {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
-                        </td>
-                        <td>
-                          <ProbDiffBadge comparison={cmp} />
                         </td>
                       </tr>
                     );

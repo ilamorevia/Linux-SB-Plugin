@@ -35,10 +35,84 @@ function isSafeInt(v, min = 0, max = Number.MAX_SAFE_INTEGER) {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 }
 
-export function validateUploadPayload(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+function expandCompactV2Payload(raw) {
+  let pullDelta = null;
+  if (Array.isArray(raw.p)) {
+    const [totalBatches, tuples] = raw.p;
+    const byTitle = {};
+    if (Array.isArray(tuples)) {
+      for (const tuple of tuples) {
+        if (!Array.isArray(tuple) || tuple.length < 3) {
+          throw new Error('压缩格式 p 含非法条目');
+        }
+        const [rarity, name, count, icon] = tuple;
+        const key = `${String(rarity).toLowerCase()}:${String(name)}`;
+        byTitle[key] = {
+          rarity,
+          name,
+          count,
+          icon: typeof icon === 'string' ? icon : '',
+        };
+      }
+    }
+    pullDelta = {
+      totalBatches,
+      totalPulls: typeof totalBatches === 'number' ? totalBatches * 100 : -1,
+      byTitle,
+    };
+  }
+
+  let forgeDelta = null;
+  if (raw.f && typeof raw.f === 'object' && !Array.isArray(raw.f)) {
+    const tiers = {};
+    for (const [tierKey, rule] of Object.entries(FORGE_TIERS)) {
+      const entry = raw.f[tierKey];
+      if (!entry) {
+        tiers[tierKey] = { totalForges: 0, totalConsumed: 0, totalProduced: 0, byTitle: {} };
+        continue;
+      }
+      if (!Array.isArray(entry) || entry.length < 2) {
+        throw new Error(`压缩格式 f.${tierKey} 格式非法`);
+      }
+      const [totalForges, tuples] = entry;
+      const byTitle = {};
+      if (Array.isArray(tuples)) {
+        for (const tuple of tuples) {
+          if (!Array.isArray(tuple) || tuple.length < 2) {
+            throw new Error(`压缩格式 f.${tierKey} 含非法产出项`);
+          }
+          const [name, count, icon] = tuple;
+          byTitle[String(name)] = {
+            name,
+            count,
+            rarity: rule.targetRarity,
+            icon: typeof icon === 'string' ? icon : '',
+          };
+        }
+      }
+      tiers[tierKey] = {
+        totalForges,
+        totalConsumed: typeof totalForges === 'number' ? totalForges * rule.cost : -1,
+        byTitle,
+      };
+    }
+    forgeDelta = { tiers };
+  }
+
+  return {
+    schemaVersion: 1,
+    batchId: raw.id,
+    contributorId: raw.c,
+    pullDelta,
+    forgeDelta,
+  };
+}
+
+export function validateUploadPayload(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('顶层数据必须是 JSON 对象');
   }
+  const raw = input.v === 2 ? expandCompactV2Payload(input) : input;
   if (raw.schemaVersion !== 1) {
     throw new Error(`不支持的 schemaVersion：${String(raw.schemaVersion)}`);
   }
