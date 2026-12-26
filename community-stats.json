@@ -1,303 +1,304 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T02:08:22.912Z",
-  "updatedAtMs": 1798164502912,
+  "updatedAt": "2026-12-26T03:10:19.923Z",
+  "updatedAtMs": 1798254619923,
   "contributorCount": 2,
-  "batchCount": 4,
+  "batchCount": 5,
   "recentBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
     "cid_mxybpaom_py5njhsa:3:mxzlqkxm",
-    "cid_my2cpazt_1slyiji3:1:my2cpazt"
+    "cid_my2cpazt_1slyiji3:1:my2cpazt",
+    "cid_mxybpaom_py5njhsa:4:my3uclfj"
   ],
   "pull": {
-    "totalBatches": 1225,
-    "totalPulls": 122500,
-    "totalCards": 93950,
-    "totalHits": 61585,
+    "totalBatches": 1425,
+    "totalPulls": 142500,
+    "totalCards": 109266,
+    "totalHits": 71655,
     "byRarityCards": {
       "ur": 0,
-      "ssr": 769,
-      "sr": 9740,
-      "r": 18711,
-      "n": 64730
+      "ssr": 897,
+      "sr": 11361,
+      "r": 21786,
+      "n": 75222
     },
     "byRarityHits": {
       "ur": 0,
-      "ssr": 769,
-      "sr": 9740,
-      "r": 18711,
-      "n": 32365
+      "ssr": 897,
+      "sr": 11361,
+      "r": 21786,
+      "n": 37611
     },
     "byTitle": {
       "ssr:氪金大佬": {
         "name": "氪金大佬",
         "icon": "",
         "rarity": "ssr",
-        "count": 322
+        "count": 387
       },
       "ssr:全站偶像": {
         "name": "全站偶像",
         "icon": "",
         "rarity": "ssr",
-        "count": 316
+        "count": 358
       },
       "ssr:欧皇": {
         "name": "欧皇",
         "icon": "",
         "rarity": "ssr",
-        "count": 38
+        "count": 42
       },
       "ssr:传说之龙": {
         "name": "传说之龙",
         "icon": "",
         "rarity": "ssr",
-        "count": 41
+        "count": 48
       },
       "ssr:隐藏大佬": {
         "name": "隐藏大佬",
         "icon": "",
         "rarity": "ssr",
-        "count": 24
+        "count": 27
       },
       "ssr:管理员之友": {
         "name": "管理员之友",
         "icon": "",
         "rarity": "ssr",
-        "count": 19
+        "count": 23
       },
       "ssr:富可敌国": {
         "name": "富可敌国",
         "icon": "",
         "rarity": "ssr",
-        "count": 9
+        "count": 12
       },
       "sr:社交达人": {
         "name": "社交达人",
         "icon": "",
         "rarity": "sr",
-        "count": 1999
+        "count": 2349
       },
       "sr:精华收割机": {
         "name": "精华收割机",
         "icon": "",
         "rarity": "sr",
-        "count": 1968
+        "count": 2274
       },
       "sr:万人迷": {
         "name": "万人迷",
         "icon": "",
         "rarity": "sr",
-        "count": 1963
+        "count": 2313
       },
       "sr:键盘侠": {
         "name": "键盘侠",
         "icon": "",
         "rarity": "sr",
-        "count": 1910
+        "count": 2229
       },
       "sr:论坛之星": {
         "name": "论坛之星",
         "icon": "",
         "rarity": "sr",
-        "count": 1900
+        "count": 2196
       },
       "r:回复达人": {
         "name": "回复达人",
         "icon": "",
         "rarity": "r",
-        "count": 3899
+        "count": 4582
       },
       "r:话题王": {
         "name": "话题王",
         "icon": "",
         "rarity": "r",
-        "count": 3831
+        "count": 4481
       },
       "r:表情包大户": {
         "name": "表情包大户",
         "icon": "",
         "rarity": "r",
-        "count": 3858
+        "count": 4500
       },
       "r:常客": {
         "name": "常客",
         "icon": "",
         "rarity": "r",
-        "count": 3869
+        "count": 4455
       },
       "r:夜猫子": {
         "name": "夜猫子",
         "icon": "",
         "rarity": "r",
-        "count": 3250
+        "count": 3763
       },
       "r:反贼": {
         "name": "反贼",
         "icon": "",
         "rarity": "r",
-        "count": 4
+        "count": 5
       },
       "n:路人甲": {
         "name": "路人甲",
         "icon": "",
         "rarity": "n",
-        "count": 13168
+        "count": 15238
       },
       "n:潜水员": {
         "name": "潜水员",
         "icon": "",
         "rarity": "n",
-        "count": 13042
+        "count": 15192
       },
       "n:吃瓜群众": {
         "name": "吃瓜群众",
         "icon": "",
         "rarity": "n",
-        "count": 12854
+        "count": 14944
       },
       "n:萌新": {
         "name": "萌新",
         "icon": "",
         "rarity": "n",
-        "count": 12736
+        "count": 14766
       },
       "n:打酱油的": {
         "name": "打酱油的",
         "icon": "",
         "rarity": "n",
-        "count": 12930
+        "count": 15082
       }
     }
   },
   "forge": {
     "tiers": {
       "n": {
-        "totalForges": 21353,
-        "totalConsumed": 64059,
-        "totalProduced": 21353,
+        "totalForges": 24866,
+        "totalConsumed": 74598,
+        "totalProduced": 24866,
         "byTitle": {
           "回复达人": {
             "name": "回复达人",
             "icon": "",
             "rarity": "r",
-            "count": 4541
+            "count": 5298
           },
           "常客": {
             "name": "常客",
             "icon": "",
             "rarity": "r",
-            "count": 4359
+            "count": 5115
           },
           "话题王": {
             "name": "话题王",
             "icon": "",
             "rarity": "r",
-            "count": 4343
+            "count": 4995
           },
           "表情包大户": {
             "name": "表情包大户",
             "icon": "",
             "rarity": "r",
-            "count": 4504
+            "count": 5202
           },
           "夜猫子": {
             "name": "夜猫子",
             "icon": "",
             "rarity": "r",
-            "count": 3601
+            "count": 4248
           },
           "反贼": {
             "name": "反贼",
             "icon": "",
             "rarity": "r",
-            "count": 5
+            "count": 8
           }
         }
       },
       "r": {
-        "totalForges": 13293,
-        "totalConsumed": 39879,
-        "totalProduced": 13293,
+        "totalForges": 15492,
+        "totalConsumed": 46476,
+        "totalProduced": 15492,
         "byTitle": {
           "论坛之星": {
             "name": "论坛之星",
             "icon": "",
             "rarity": "sr",
-            "count": 2751
+            "count": 3185
           },
           "键盘侠": {
             "name": "键盘侠",
             "icon": "",
             "rarity": "sr",
-            "count": 2691
+            "count": 3100
           },
           "精华收割机": {
             "name": "精华收割机",
             "icon": "",
             "rarity": "sr",
-            "count": 2566
+            "count": 3024
           },
           "万人迷": {
             "name": "万人迷",
             "icon": "",
             "rarity": "sr",
-            "count": 2666
+            "count": 3117
           },
           "社交达人": {
             "name": "社交达人",
             "icon": "",
             "rarity": "sr",
-            "count": 2619
+            "count": 3066
           }
         }
       },
       "sr": {
-        "totalForges": 2872,
-        "totalConsumed": 22976,
-        "totalProduced": 2872,
+        "totalForges": 3351,
+        "totalConsumed": 26808,
+        "totalProduced": 3351,
         "byTitle": {
           "全站偶像": {
             "name": "全站偶像",
             "icon": "",
             "rarity": "ssr",
-            "count": 1248
+            "count": 1452
           },
           "氪金大佬": {
             "name": "氪金大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 1173
+            "count": 1371
           },
           "传说之龙": {
             "name": "传说之龙",
             "icon": "",
             "rarity": "ssr",
-            "count": 120
+            "count": 138
           },
           "欧皇": {
             "name": "欧皇",
             "icon": "",
             "rarity": "ssr",
-            "count": 125
+            "count": 145
           },
           "管理员之友": {
             "name": "管理员之友",
             "icon": "",
             "rarity": "ssr",
-            "count": 81
+            "count": 95
           },
           "隐藏大佬": {
             "name": "隐藏大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 93
+            "count": 111
           },
           "富可敌国": {
             "name": "富可敌国",
             "icon": "",
             "rarity": "ssr",
-            "count": 32
+            "count": 39
           }
         }
       }
