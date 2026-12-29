@@ -23,10 +23,10 @@ import {
   summarizeMarketOrders,
 } from '../logic';
 import {
+  AUTO_MONITOR_TITLES,
   MARKET_DURATION_OPTIONS,
   MARKET_MAX_PRICE,
   MARKET_MAX_QUANTITY,
-  OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
   type MarketPricingStrategy,
   type MyListing,
@@ -671,7 +671,7 @@ export function MarketTab() {
   const formatUnitPrice = (p: number) => (Number.isInteger(p) ? formatNumber(p) : p.toFixed(2));
   const autoMonitor = gachaStore.getAutoMonitorState();
   const heldByOther = isAutoMonitorHeldByOtherTab();
-  const enabledAutoCount = OFFICIAL_SSR_TITLES.filter(
+  const enabledAutoCount = AUTO_MONITOR_TITLES.filter(
     (t) => config.autoMarket.rules[t.name]?.enabled,
   ).length;
 
@@ -1560,7 +1560,7 @@ export function MarketTab() {
         ) : (
           <>
             <div class="lsb-muted lsb-num">
-              已开启 <strong>{enabledAutoCount}</strong> / {OFFICIAL_SSR_TITLES.length} 个 SSR ·{' '}
+              已开启 <strong>{enabledAutoCount}</strong> / {AUTO_MONITOR_TITLES.length} 个称号 ·{' '}
               {settings.dryRun ? '模拟演练（不发真实 POST）' : '实盘模式'}
             </div>
             <div class="lsb-row">

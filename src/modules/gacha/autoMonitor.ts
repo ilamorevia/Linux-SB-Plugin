@@ -7,7 +7,7 @@ import {
   evaluateAutoReprice,
   findEffectiveCompetitorFloor,
   getSsrKeepCount,
-  groupActiveSsrListingsByTitle,
+  groupActiveListingsByTargets,
   planAutoBuyOrders,
   splitPublishQuantity,
   summarizeTitleMarket,
@@ -21,7 +21,7 @@ import {
   setAutoMonitorIntentActive,
   tryAcquireMonitorLease,
 } from './monitorLease';
-import { OFFICIAL_SSR_TITLES } from './types';
+import { AUTO_MONITOR_TITLES } from './types';
 
 const MAX_CONSECUTIVE_ERRORS = 3;
 const TAB_ID = createTabId();
@@ -153,11 +153,11 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
 
   const isResume = Boolean(options?.resume);
   const initialAuto = gachaStore.getConfig().autoMarket;
-  const enabledInitial = OFFICIAL_SSR_TITLES.filter((t) => initialAuto.rules[t.name]?.enabled);
+  const enabledInitial = AUTO_MONITOR_TITLES.filter((t) => initialAuto.rules[t.name]?.enabled);
   if (enabledInitial.length === 0) {
     if (!isResume) {
-      gachaStore.pushAutoMonitorEvent('warn', '请先至少开启 1 个 SSR 称号的自动化开关后再启动');
-      appRuntime.log('warn', '自动盯盘', '未开启任何 SSR 自动化开关，无法启动');
+      gachaStore.pushAutoMonitorEvent('warn', '请先至少开启 1 个监控称号的自动化开关后再启动');
+      appRuntime.log('warn', '自动盯盘', '未开启任何称号自动化开关，无法启动');
     } else {
       setAutoMonitorIntentActive(false);
     }
@@ -196,7 +196,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
   gachaStore.pushAutoMonitorEvent(
     dryMode ? 'dryrun' : 'info',
     isResume
-      ? `跨页自动续跑后台盯盘（${dryMode ? '模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个 SSR`
+      ? `跨页自动续跑后台盯盘（${dryMode ? '模拟模式' : '实盘模式'}），当前开启 ${enabledInitial.length} 个称号`
       : `已启动后台自动盯盘（${dryMode ? 'Dry-Run 模拟模式' : '实盘模式'}），全站切页不中断，其他操作不受阻`,
   );
 
@@ -229,7 +229,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
       const config = gachaStore.getConfig();
       const autoCfg = config.autoMarket;
       const isDryRun = appRuntime.getSettings().dryRun;
-      const enabledTitles = OFFICIAL_SSR_TITLES.filter((t) => autoCfg.rules[t.name]?.enabled);
+      const enabledTitles = AUTO_MONITOR_TITLES.filter((t) => autoCfg.rules[t.name]?.enabled);
 
       if (enabledTitles.length === 0) {
         setAutoMonitorIntentActive(false);
@@ -248,7 +248,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
         let currentBalance = mine.balance ?? gachaStore.getBalance();
         if (currentBalance !== null) gachaStore.setBalance(currentBalance);
 
-        const activeByName = groupActiveSsrListingsByTitle(mine.myListings);
+        const activeByName = groupActiveListingsByTargets(mine.myListings, AUTO_MONITOR_TITLES);
         const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
 
         for (let idx = 0; idx < enabledTitles.length; idx++) {
@@ -270,7 +270,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
           );
 
           const pageData = await gachaStore.service.fetchMarketPage(
-            { q: title.name, rarity: 'ssr', sort: 'price_asc', p: 1 },
+            { q: title.name, rarity: title.rarity, sort: 'price_asc', p: 1 },
             controller,
           );
           renewMonitorLease(TAB_ID);
@@ -285,7 +285,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
           const { rawFloor, effectiveFloor, sortedCompetitors } = findEffectiveCompetitorFloor(
             pageData.listings,
             title.name,
-            'ssr',
+            title.rarity,
             liveAuto.ignoreSmallQty,
           );
 
@@ -306,12 +306,16 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
 
             if (decision.shouldReprice && decision.targetPrice !== null) {
               const targetPrice = decision.targetPrice;
-              const bagItem = mine.publishable.find((p) => p.rarity === 'ssr' && p.name === title.name);
+              const bagItem = mine.publishable.find(
+                (p) => p.rarity === title.rarity && p.name === title.name,
+              );
               const bagSellableBefore = bagItem?.sellable ?? 0;
-              const keep = getSsrKeepCount(liveConfig.ssrKeepCounts, title.name, 0);
-              const extraBagQty = liveAuto.mergeBagOnReprice
-                ? calcDefaultSellQuantity(bagSellableBefore, keep)
-                : 0;
+              const keep =
+                title.rarity === 'ssr' ? getSsrKeepCount(liveConfig.ssrKeepCounts, title.name, 0) : 0;
+              const extraBagQty =
+                liveAuto.mergeBagOnReprice && title.rarity === 'ssr'
+                  ? calcDefaultSellQuantity(bagSellableBefore, keep)
+                  : 0;
               const desiredQty = myActive.totalRemaining + extraBagQty;
 
               for (const listing of myActive.listings) {
@@ -334,7 +338,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
                 renewMonitorLease(TAB_ID);
                 gachaStore.setMarketMineData(afterCancel.publishable, afterCancel.myListings);
                 const freshItem = afterCancel.publishable.find(
-                  (p) => p.rarity === 'ssr' && p.name === title.name,
+                  (p) => p.rarity === title.rarity && p.name === title.name,
                 );
                 if (!freshItem || freshItem.sellable <= 0) {
                   gachaStore.pushAutoMonitorEvent(
@@ -440,7 +444,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
                       titleName: title.name,
                       unitPrice: order.listing.unitPrice,
                       returnQ: title.name,
-                      returnRarity: 'ssr',
+                      returnRarity: title.rarity,
                       returnSort: 'price_asc',
                       returnP: '1',
                     },

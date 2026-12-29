@@ -3,8 +3,8 @@ import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
 import { isAutoMonitorHeldByOtherTab } from '../autoMonitor';
 import { gachaStore } from '../context';
-import { groupActiveSsrListingsByTitle } from '../logic';
-import { MARKET_MAX_PRICE, OFFICIAL_SSR_TITLES } from '../types';
+import { groupActiveListingsByTargets } from '../logic';
+import { AUTO_MONITOR_TITLES, MARKET_MAX_PRICE, RARITY_LABELS } from '../types';
 
 export function AutoMarketPanel() {
   const [, setTick] = useState(0);
@@ -25,12 +25,12 @@ export function AutoMarketPanel() {
   const monitor = gachaStore.getAutoMonitorState();
   const heldByOther = isAutoMonitorHeldByOtherTab();
   const myListings = gachaStore.getMarketMyListings();
-  const activeByName = groupActiveSsrListingsByTitle(myListings);
+  const activeByName = groupActiveListingsByTargets(myListings, AUTO_MONITOR_TITLES);
   const summaries = gachaStore.getMarketSummaries();
 
   const toggleAll = (enabled: boolean) => {
     const nextRules = { ...autoCfg.rules };
-    for (const t of OFFICIAL_SSR_TITLES) {
+    for (const t of AUTO_MONITOR_TITLES) {
       const prev = nextRules[t.name] ?? { enabled: false, floorPrice: 0, buyMaxPrice: 0, maxBuyQty: 0 };
       nextRules[t.name] = { ...prev, enabled };
     }
@@ -223,8 +223,10 @@ export function AutoMarketPanel() {
 
             <label class="lsb-switch-row">
               <div>
-                <div style={{ fontWeight: 500 }}>调价重挂时顺便合并背包可售库存（扣除保留数）</div>
-                <div class="lsb-muted">关闭时仅原样重挂刚撤回的在售数量，避免误挂背包库存</div>
+                <div style={{ fontWeight: 500 }}>调价重挂时顺便合并背包可售库存（仅 SSR，扣除保留数）</div>
+                <div class="lsb-muted">
+                  关闭时仅原样重挂刚撤回的在售数量，避免误挂背包库存（R 级「反贼」始终仅原样重挂）
+                </div>
               </div>
               <span class="lsb-switch blue">
                 <input
@@ -245,7 +247,7 @@ export function AutoMarketPanel() {
 
       <div class="lsb-card">
         <div class="lsb-card-title">
-          <span>SSR 自动化规则配置（UR 禁止自动买卖）</span>
+          <span>自动化规则配置（SSR + R 反贼 · UR 禁止自动买卖）</span>
           <div class="lsb-row">
             <button class="lsb-btn sm ghost" onClick={() => toggleAll(true)}>
               全部开启
@@ -261,14 +263,14 @@ export function AutoMarketPanel() {
             <thead>
               <tr>
                 <th style={{ width: '56px' }}>开关</th>
-                <th>SSR 称号与实时通道</th>
+                <th>称号与实时通道</th>
                 <th style={{ width: '94px' }}>调价底板价</th>
                 <th style={{ width: '94px' }}>抄底买入价</th>
                 <th style={{ width: '84px' }}>最大抄底数</th>
               </tr>
             </thead>
             <tbody>
-              {OFFICIAL_SSR_TITLES.map((t) => {
+              {AUTO_MONITOR_TITLES.map((t) => {
                 const rule = autoCfg.rules[t.name] ?? {
                   enabled: false,
                   floorPrice: 0,
@@ -277,7 +279,7 @@ export function AutoMarketPanel() {
                 };
                 const snap = monitor.snapshots[t.name];
                 const myActive = activeByName[t.name];
-                const cachedSummary = summaries[`ssr:${t.name}`] ?? summaries[t.name];
+                const cachedSummary = summaries[`${t.rarity}:${t.name}`] ?? summaries[t.name];
                 const myPrice =
                   snap?.myPrice ??
                   (myActive && myActive.listings.length > 0
@@ -307,7 +309,7 @@ export function AutoMarketPanel() {
                     <td>
                       <div class="lsb-cell-stack">
                         <div class="lsb-row" style={{ gap: '6px' }}>
-                          <span class="lsb-rarity ssr">SSR</span>
+                          <span class={`lsb-rarity ${t.rarity}`}>{RARITY_LABELS[t.rarity]}</span>
                           <span>
                             {t.icon} {t.name}
                           </span>
@@ -418,7 +420,7 @@ export function AutoMarketPanel() {
         >
           {monitor.events.length === 0 ? (
             <div class="lsb-log-item info">
-              暂无盯盘事件。勾选要自动化的 SSR 并填入「调价底板价 / 抄底买入价」后，点击底部「启动自动盯盘」。
+              暂无盯盘事件。勾选要自动化的称号并填入「调价底板价 / 抄底买入价」后，点击底部「启动自动盯盘」。
             </div>
           ) : (
             monitor.events.slice(0, 30).map((ev) => (

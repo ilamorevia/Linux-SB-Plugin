@@ -53,6 +53,17 @@ export const OFFICIAL_SSR_TITLES: ReadonlyArray<{ name: string; icon: string; ra
   { name: '富可敌国', icon: '💰', rarity: 'ssr' },
 ];
 
+export interface AutoMonitorTitleTarget {
+  name: string;
+  icon: string;
+  rarity: 'ssr' | 'r';
+}
+
+export const AUTO_MONITOR_TITLES: ReadonlyArray<AutoMonitorTitleTarget> = [
+  ...OFFICIAL_SSR_TITLES,
+  { name: '反贼', icon: '🤡', rarity: 'r' },
+];
+
 export interface TitleBadgeInfo {
   name: string;
   icon: string;

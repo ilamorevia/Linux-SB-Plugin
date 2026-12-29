@@ -18,6 +18,7 @@ import {
   exportPullStatsToCsv,
   findEffectiveCompetitorFloor,
   getSsrKeepCount,
+  groupActiveListingsByTargets,
   groupActiveSsrListingsByTitle,
   isUrInstanceProtected,
   makeUrProtectKey,
@@ -30,12 +31,13 @@ import {
   summarizePullStats,
   summarizeTitleMarket,
 } from '../src/modules/gacha/logic';
-import type {
-  ForgeMaterialItem,
-  MarketListing,
-  MyListing,
-  ProfileTitleItem,
-  RecycleItem,
+import {
+  AUTO_MONITOR_TITLES,
+  type ForgeMaterialItem,
+  type MarketListing,
+  type MyListing,
+  type ProfileTitleItem,
+  type RecycleItem,
 } from '../src/modules/gacha/types';
 
 describe('gacha pull stats & profile delta', () => {
@@ -535,5 +537,121 @@ describe('recycle & market pricing logic', () => {
     });
     expect(planByQty.totalQty).toBe(2);
     expect(planByQty.totalCost).toBe(400);
+  });
+
+  it('supports R-rarity 反贼 alongside SSRs in auto-monitor target grouping, floor lookup, reprice, and snipe', () => {
+    expect(AUTO_MONITOR_TITLES.some((t) => t.name === '反贼' && t.rarity === 'r')).toBe(true);
+
+    const listings: MyListing[] = [
+      {
+        listingId: '10',
+        returnPage: '1',
+        orderCode: '#10',
+        createdAt: '2026-12-29',
+        name: '反贼',
+        icon: '🤡',
+        rarity: 'r',
+        unitPrice: 120,
+        sold: 1,
+        total: 4,
+        remaining: 3,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '11',
+        returnPage: '1',
+        orderCode: '#11',
+        createdAt: '2026-12-29',
+        name: '常客',
+        icon: '🏠',
+        rarity: 'r',
+        unitPrice: 20,
+        sold: 0,
+        total: 10,
+        remaining: 10,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '12',
+        returnPage: '1',
+        orderCode: '#12',
+        createdAt: '2026-12-29',
+        name: '富可敌国',
+        icon: '💰',
+        rarity: 'ssr',
+        unitPrice: 3600,
+        sold: 0,
+        total: 2,
+        remaining: 2,
+        status: '在售',
+        isActive: true,
+      },
+      {
+        listingId: '13',
+        returnPage: '1',
+        orderCode: '#13',
+        createdAt: '2026-12-29',
+        name: '非必要不抽奖',
+        icon: '🎲',
+        rarity: 'ur',
+        serial: '591',
+        unitPrice: 80000,
+        sold: 0,
+        total: 1,
+        remaining: 1,
+        status: '在售',
+        isActive: true,
+      },
+    ];
+
+    const grouped = groupActiveListingsByTargets(listings, AUTO_MONITOR_TITLES);
+    expect(Object.keys(grouped).sort()).toEqual(['反贼', '富可敌国']);
+    expect(grouped['反贼'].rarity).toBe('r');
+    expect(grouped['反贼'].totalRemaining).toBe(3);
+
+    // SSR-only grouping still excludes R-rarity 反贼 for manual batch publish
+    const ssrOnly = groupActiveSsrListingsByTitle(listings);
+    expect(Object.keys(ssrOnly)).toEqual(['富可敌国']);
+
+    const market: MarketListing[] = [
+      { listingId: '201', name: '反贼', icon: '🤡', rarity: 'r', unitPrice: 85, remaining: 2, timeLeft: '1d', isOwn: false },
+      { listingId: '202', name: '反贼', icon: '🤡', rarity: 'r', unitPrice: 110, remaining: 5, timeLeft: '1d', isOwn: false },
+      { listingId: '203', name: '反贼', icon: '🤡', rarity: 'ssr', unitPrice: 10, remaining: 1, timeLeft: '1d', isOwn: false },
+      { listingId: '204', name: '常客', icon: '🏠', rarity: 'r', unitPrice: 5, remaining: 10, timeLeft: '1d', isOwn: false },
+    ];
+    const summary = summarizeTitleMarket({ name: '反贼', icon: '🤡', rarity: 'r' }, market, 222);
+    expect(summary.floorPrice).toBe(85);
+    expect(summary.recycleDiff).toBeNull();
+
+    const floor = findEffectiveCompetitorFloor(market, '反贼', 'r', 0);
+    expect(floor.rawFloor).toBe(85);
+    expect(floor.effectiveFloor).toBe(85);
+    expect(floor.sortedCompetitors).toHaveLength(2);
+
+    const buyPlan = planAutoBuyOrders({
+      sortedCompetitors: floor.sortedCompetitors,
+      buyMaxPrice: 90,
+      currentBalance: 1000,
+      minBalance: 200,
+      sessionBuyBudget: 500,
+      sessionSpentSoFar: 0,
+      titleMaxBuyQty: 5,
+      titleBoughtSoFar: 0,
+    });
+    expect(buyPlan.totalQty).toBe(2);
+    expect(buyPlan.totalCost).toBe(170);
+
+    const reprice = evaluateAutoReprice({
+      myLowestPrice: 120,
+      effectiveCompetitorFloor: 110,
+      floorPrice: 100,
+      repriceDelta: 1,
+      cooldownSec: 60,
+      now: 100_000,
+    });
+    expect(reprice.shouldReprice).toBe(true);
+    expect(reprice.targetPrice).toBe(109);
   });
 });

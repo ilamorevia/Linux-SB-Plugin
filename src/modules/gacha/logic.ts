@@ -31,6 +31,7 @@ import {
   type RecycleItem,
   type RecyclePlan,
   type RecyclePlannedRow,
+  type TitleBadgeInfo,
   type TitleMarketSummary,
 } from './types';
 
@@ -129,11 +130,43 @@ export function exportForgeStatsToCsv(stats: ForgeStatsRecord): string {
   return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
 }
 
-export interface ActiveSsrListingSummary {
+export interface ActiveListingSummary {
   name: string;
   icon: string;
+  rarity: Rarity;
   listings: MyListing[];
   totalRemaining: number;
+}
+
+export type ActiveSsrListingSummary = ActiveListingSummary;
+
+/**
+ * Group active listings matching an explicit allow-list of (rarity, name) targets.
+ */
+export function groupActiveListingsByTargets(
+  myListings: MyListing[],
+  targets: ReadonlyArray<Pick<TitleBadgeInfo, 'name' | 'rarity'>>,
+): Record<string, ActiveListingSummary> {
+  const allowed = new Set(targets.map((t) => `${t.rarity}:${t.name}`));
+  const map: Record<string, ActiveListingSummary> = {};
+  for (const l of myListings) {
+    if (!l.isActive || l.remaining <= 0) continue;
+    if (!allowed.has(`${l.rarity}:${l.name}`)) continue;
+    const existing = map[l.name];
+    if (existing) {
+      existing.listings.push(l);
+      existing.totalRemaining += l.remaining;
+    } else {
+      map[l.name] = {
+        name: l.name,
+        icon: l.icon,
+        rarity: l.rarity,
+        listings: [l],
+        totalRemaining: l.remaining,
+      };
+    }
+  }
+  return map;
 }
 
 /**
@@ -154,6 +187,7 @@ export function groupActiveSsrListingsByTitle(
       map[l.name] = {
         name: l.name,
         icon: l.icon,
+        rarity: l.rarity,
         listings: [l],
         totalRemaining: l.remaining,
       };
