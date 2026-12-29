@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T03:08:34.250Z",
-  "updatedAtMs": 1798513714250,
+  "updatedAt": "2026-12-29T06:50:37.718Z",
+  "updatedAtMs": 1798527037718,
   "contributorCount": 3,
-  "batchCount": 8,
+  "batchCount": 9,
   "recentBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -12,7 +12,8 @@
     "cid_mxybpaom_py5njhsa:4:my3uclfj",
     "cid_my70q2pr_15fxzioq:1:my76exth",
     "cid_mxybpaom_py5njhsa:5:my7zefmk",
-    "cid_mxybpaom_py5njhsa:6:my84m89k"
+    "cid_mxybpaom_py5njhsa:6:my84m89k",
+    "cid_my2cpazt_1slyiji3:2:my8cjafc"
   ],
   "pull": {
     "totalBatches": 2639,
@@ -177,39 +178,39 @@
   "forge": {
     "tiers": {
       "n": {
-        "totalForges": 46172,
-        "totalConsumed": 138516,
-        "totalProduced": 46172,
+        "totalForges": 46621,
+        "totalConsumed": 139863,
+        "totalProduced": 46621,
         "byTitle": {
           "回复达人": {
             "name": "回复达人",
             "icon": "",
             "rarity": "r",
-            "count": 9604
+            "count": 9695
           },
           "常客": {
             "name": "常客",
             "icon": "",
             "rarity": "r",
-            "count": 9519
+            "count": 9608
           },
           "话题王": {
             "name": "话题王",
             "icon": "",
             "rarity": "r",
-            "count": 9506
+            "count": 9596
           },
           "表情包大户": {
             "name": "表情包大户",
             "icon": "",
             "rarity": "r",
-            "count": 9603
+            "count": 9701
           },
           "夜猫子": {
             "name": "夜猫子",
             "icon": "",
             "rarity": "r",
-            "count": 7925
+            "count": 8006
           },
           "反贼": {
             "name": "反贼",
@@ -220,64 +221,64 @@
         }
       },
       "r": {
-        "totalForges": 28785,
-        "totalConsumed": 86355,
-        "totalProduced": 28785,
+        "totalForges": 29061,
+        "totalConsumed": 87183,
+        "totalProduced": 29061,
         "byTitle": {
           "论坛之星": {
             "name": "论坛之星",
             "icon": "",
             "rarity": "sr",
-            "count": 5908
+            "count": 5966
           },
           "键盘侠": {
             "name": "键盘侠",
             "icon": "",
             "rarity": "sr",
-            "count": 5763
+            "count": 5818
           },
           "精华收割机": {
             "name": "精华收割机",
             "icon": "",
             "rarity": "sr",
-            "count": 5603
+            "count": 5647
           },
           "万人迷": {
             "name": "万人迷",
             "icon": "",
             "rarity": "sr",
-            "count": 5807
+            "count": 5859
           },
           "社交达人": {
             "name": "社交达人",
             "icon": "",
             "rarity": "sr",
-            "count": 5704
+            "count": 5771
           }
         }
       },
       "sr": {
-        "totalForges": 6218,
-        "totalConsumed": 49744,
-        "totalProduced": 6218,
+        "totalForges": 6274,
+        "totalConsumed": 50192,
+        "totalProduced": 6274,
         "byTitle": {
           "全站偶像": {
             "name": "全站偶像",
             "icon": "",
             "rarity": "ssr",
-            "count": 2689
+            "count": 2718
           },
           "氪金大佬": {
             "name": "氪金大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 2565
+            "count": 2583
           },
           "传说之龙": {
             "name": "传说之龙",
             "icon": "",
             "rarity": "ssr",
-            "count": 256
+            "count": 261
           },
           "欧皇": {
             "name": "欧皇",
@@ -289,7 +290,7 @@
             "name": "管理员之友",
             "icon": "",
             "rarity": "ssr",
-            "count": 171
+            "count": 174
           },
           "隐藏大佬": {
             "name": "隐藏大佬",
@@ -301,7 +302,7 @@
             "name": "富可敌国",
             "icon": "",
             "rarity": "ssr",
-            "count": 63
+            "count": 64
           }
         }
       }
