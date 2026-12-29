@@ -18,7 +18,8 @@ import {
   evaluatePublishWarnings,
   exportMarketOrdersToCsv,
   getSsrKeepCount,
-  groupActiveSsrListingsByTitle,
+  groupActivePublishableListingsByTitle,
+  isMarketPublishableTitle,
   splitPublishQuantity,
   summarizeMarketOrders,
 } from '../logic';
@@ -41,7 +42,7 @@ interface PublishCandidate {
   titleId: number;
   name: string;
   icon: string;
-  rarity: 'ssr';
+  rarity: 'ssr' | 'r';
   sellable: number;
   activeListings: MyListing[];
   activeRemaining: number;
@@ -61,17 +62,18 @@ function buildPublishCandidates(
   myListings: MyListing[],
   includeActiveOnly: boolean,
 ): PublishCandidate[] {
-  const activeByName = groupActiveSsrListingsByTitle(myListings);
+  const activeByName = groupActivePublishableListingsByTitle(myListings);
   const map = new Map<string, PublishCandidate>();
 
   for (const item of publishable) {
-    if (item.rarity !== 'ssr') continue;
+    if (!isMarketPublishableTitle(item)) continue;
+    const rarity = item.rarity === 'r' ? 'r' : 'ssr';
     const active = activeByName[item.name];
     map.set(item.name, {
       titleId: item.titleId,
       name: item.name,
-      icon: item.icon,
-      rarity: 'ssr',
+      icon: item.icon || (rarity === 'r' && item.name === '反贼' ? '🤡' : ''),
+      rarity,
       sellable: item.sellable,
       activeListings: active?.listings ?? [],
       activeRemaining: active?.totalRemaining ?? 0,
@@ -81,11 +83,12 @@ function buildPublishCandidates(
   if (includeActiveOnly) {
     for (const active of Object.values(activeByName)) {
       if (map.has(active.name)) continue;
+      const rarity = active.rarity === 'r' ? 'r' : 'ssr';
       map.set(active.name, {
         titleId: 0,
         name: active.name,
-        icon: active.icon,
-        rarity: 'ssr',
+        icon: active.icon || (rarity === 'r' && active.name === '反贼' ? '🤡' : ''),
+        rarity,
         sellable: 0,
         activeListings: active.listings,
         activeRemaining: active.totalRemaining,
@@ -93,7 +96,10 @@ function buildPublishCandidates(
     }
   }
 
-  return Array.from(map.values());
+  return Array.from(map.values()).sort((a, b) => {
+    if (a.rarity !== b.rarity) return a.rarity === 'ssr' ? -1 : 1;
+    return 0;
+  });
 }
 
 function buildDrafts(
@@ -238,11 +244,11 @@ export function MarketTab() {
       }
       const activeOnly = data.myListings.filter((l) => l.isActive);
       const activeRemaining = activeOnly.reduce((s, l) => s + l.remaining, 0);
-      const ssrCount = data.publishable.filter((p) => p.rarity === 'ssr').length;
+      const eligibleCount = data.publishable.filter((p) => isMarketPublishableTitle(p)).length;
       appRuntime.log(
         'info',
         '交易',
-        `已加载交易数据：可上架 SSR ${ssrCount} 种，当前在售排单 ${activeOnly.length} 笔（剩余 ${activeRemaining} 个）`,
+        `已加载交易数据：可上架称号 ${eligibleCount} 种（SSR / 反贼），当前在售排单 ${activeOnly.length} 笔（剩余 ${activeRemaining} 个）`,
       );
     } catch (err) {
       appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
@@ -394,7 +400,7 @@ export function MarketTab() {
   };
 
   const scanHeldTitles = () => {
-    void scanTargets(publishCandidates, `扫描持有的 ${publishCandidates.length} 种 SSR 行情`);
+    void scanTargets(publishCandidates, `扫描持有的 ${publishCandidates.length} 种称号行情`);
   };
 
   const scanByRarity = async () => {
@@ -471,7 +477,7 @@ export function MarketTab() {
   const executeBatchPublish = async () => {
     if (selectedPublishItems.length === 0 || hasBlockingPublishError) return;
     setConfirmOpen(false);
-    const modeLabel = updateRelistMode ? '更新上架 SSR' : '批量上架 SSR';
+    const modeLabel = updateRelistMode ? '更新上架' : '批量上架';
     const controller = appRuntime.beginTask(
       `${modeLabel} (0/${selectedPublishItems.length})`,
       selectedPublishItems.length,
@@ -513,7 +519,7 @@ export function MarketTab() {
             const refreshed = await gachaStore.service.fetchMarketMine(controller);
             gachaStore.setMarketMineData(refreshed.publishable, refreshed.myListings);
             const freshMatch = refreshed.publishable.find(
-              (p) => p.rarity === 'ssr' && p.name === item.name,
+              (p) => p.rarity === item.rarity && p.name === item.name,
             );
             if (!freshMatch || freshMatch.sellable <= 0) {
               throw new Error(`撤回「${item.name}」后未找到可上架库存，已中止该项`);
@@ -743,7 +749,7 @@ export function MarketTab() {
                     disabled={taskState.running || publishCandidates.length === 0}
                     onClick={scanHeldTitles}
                   >
-                    扫描持有的 SSR
+                    扫描持有的 SSR / 反贼
                   </button>
                 </div>
               </div>
@@ -781,14 +787,14 @@ export function MarketTab() {
 
             <div class="lsb-card">
               <div class="lsb-card-title">
-                <span>SSR 自动定价与上架清单</span>
+                <span>SSR / R 反贼自动定价与上架清单</span>
                 <div class="lsb-row">
                   {hasManualPriceRows && (
                     <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
                       全部恢复自动价
                     </button>
                   )}
-                  <span class="lsb-muted">保留数在「设置 → 我的称号」统一配置</span>
+                  <span class="lsb-muted">SSR 保留数在「设置 → 我的称号」统一配置</span>
                 </div>
               </div>
 
@@ -854,7 +860,7 @@ export function MarketTab() {
                 <div>
                   <div style={{ fontWeight: 500 }}>更新上架（先撤回同类在售排单，合并本次一起上架）</div>
                   <div class="lsb-muted">
-                    开启后自动纳入已在售的同类 SSR；提交时先撤回旧排单再按新单价合并上架
+                    开启后自动纳入已在售的同类 SSR / R 反贼；提交时先撤回旧排单再按新单价合并上架
                   </div>
                 </div>
                 <span class="lsb-switch blue">
@@ -878,7 +884,7 @@ export function MarketTab() {
                   <thead>
                     <tr>
                       <th style={{ width: '34px' }}>选</th>
-                      <th>SSR 称号</th>
+                      <th>称号</th>
                       <th>近 3 档地板行情</th>
                       <th style={{ width: '92px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
                       <th style={{ width: '132px' }}>自动单价</th>
@@ -888,7 +894,7 @@ export function MarketTab() {
                     {publishCandidates.length === 0 ? (
                       <tr>
                         <td colSpan={5} class="lsb-muted">
-                          暂无可上架的未锁定 SSR 称号
+                          暂无可上架的未锁定 SSR 或 R 级「反贼」称号
                         </td>
                       </tr>
                     ) : (
@@ -951,7 +957,7 @@ export function MarketTab() {
                             </td>
                             <td>
                               <div>
-                                <span class="lsb-rarity ssr">SSR</span> {item.icon} {item.name}
+                                <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon} {item.name}
                               </div>
                               <div class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
                                 可售 {item.sellable}
@@ -1128,7 +1134,7 @@ export function MarketTab() {
                       {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => (
                         <tr key={item.name}>
                           <td>
-                            {item.icon} {item.name}
+                            <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon} {item.name}
                             {willRelist && (
                               <div class="lsb-pill info" style={{ marginTop: '3px', whiteSpace: 'normal' }}>
                                 先撤回 {item.activeListings.length} 笔 ({item.activeRemaining} 个) + 本次 {draft.quantity} 个

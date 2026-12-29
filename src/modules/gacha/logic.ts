@@ -140,6 +140,14 @@ export interface ActiveListingSummary {
 
 export type ActiveSsrListingSummary = ActiveListingSummary;
 
+export function isSpecialMarketRTitle(title: Pick<TitleBadgeInfo, 'name' | 'rarity'>): boolean {
+  return title.rarity === 'r' && title.name === '反贼';
+}
+
+export function isMarketPublishableTitle(title: Pick<TitleBadgeInfo, 'name' | 'rarity'>): boolean {
+  return title.rarity === 'ssr' || isSpecialMarketRTitle(title);
+}
+
 /**
  * Group active listings matching an explicit allow-list of (rarity, name) targets.
  */
@@ -152,6 +160,32 @@ export function groupActiveListingsByTargets(
   for (const l of myListings) {
     if (!l.isActive || l.remaining <= 0) continue;
     if (!allowed.has(`${l.rarity}:${l.name}`)) continue;
+    const existing = map[l.name];
+    if (existing) {
+      existing.listings.push(l);
+      existing.totalRemaining += l.remaining;
+    } else {
+      map[l.name] = {
+        name: l.name,
+        icon: l.icon,
+        rarity: l.rarity,
+        listings: [l],
+        totalRemaining: l.remaining,
+      };
+    }
+  }
+  return map;
+}
+
+/**
+ * Group active listings eligible for Market "行情与上架" / "更新上架" (all SSRs + R-rarity 反贼).
+ */
+export function groupActivePublishableListingsByTitle(
+  myListings: MyListing[],
+): Record<string, ActiveListingSummary> {
+  const map: Record<string, ActiveListingSummary> = {};
+  for (const l of myListings) {
+    if (!l.isActive || l.remaining <= 0 || !isMarketPublishableTitle(l)) continue;
     const existing = map[l.name];
     if (existing) {
       existing.listings.push(l);
@@ -724,10 +758,10 @@ export function evaluatePublishWarnings(
     return warnings;
   }
 
-  if (title.rarity !== 'ssr') {
+  if (!isMarketPublishableTitle(title)) {
     warnings.push({
       severity: 'error',
-      message: '仅支持批量上架 SSR 称号，SSR 以下称号不参与上架',
+      message: '仅支持批量上架 SSR 称号及 R 级「反贼」，其他 SSR 以下称号不参与上架',
     });
     return warnings;
   }

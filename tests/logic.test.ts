@@ -19,7 +19,9 @@ import {
   findEffectiveCompetitorFloor,
   getSsrKeepCount,
   groupActiveListingsByTargets,
+  groupActivePublishableListingsByTitle,
   groupActiveSsrListingsByTitle,
+  isMarketPublishableTitle,
   isUrInstanceProtected,
   makeUrProtectKey,
   mergeForgeOutcomeIntoStats,
@@ -611,9 +613,17 @@ describe('recycle & market pricing logic', () => {
     expect(grouped['反贼'].rarity).toBe('r');
     expect(grouped['反贼'].totalRemaining).toBe(3);
 
-    // SSR-only grouping still excludes R-rarity 反贼 for manual batch publish
+    // SSR-only grouping still excludes R-rarity 反贼; publishable grouping includes SSR + R-rarity 反贼
     const ssrOnly = groupActiveSsrListingsByTitle(listings);
     expect(Object.keys(ssrOnly)).toEqual(['富可敌国']);
+
+    const publishableGrouped = groupActivePublishableListingsByTitle(listings);
+    expect(Object.keys(publishableGrouped).sort()).toEqual(['反贼', '富可敌国']);
+
+    expect(isMarketPublishableTitle({ name: '反贼', rarity: 'r' })).toBe(true);
+    expect(isMarketPublishableTitle({ name: '富可敌国', rarity: 'ssr' })).toBe(true);
+    expect(isMarketPublishableTitle({ name: '常客', rarity: 'r' })).toBe(false);
+    expect(isMarketPublishableTitle({ name: '非必要不抽奖', rarity: 'ur' })).toBe(false);
 
     const market: MarketListing[] = [
       { listingId: '201', name: '反贼', icon: '🤡', rarity: 'r', unitPrice: 85, remaining: 2, timeLeft: '1d', isOwn: false },
@@ -624,6 +634,39 @@ describe('recycle & market pricing logic', () => {
     const summary = summarizeTitleMarket({ name: '反贼', icon: '🤡', rarity: 'r' }, market, 222);
     expect(summary.floorPrice).toBe(85);
     expect(summary.recycleDiff).toBeNull();
+
+    // Publish validation allows R-rarity 反贼 (without SSR recycle warning), warns on <70% floor, and blocks other R titles
+    const rebelOk = evaluatePublishWarnings(
+      { name: '反贼', rarity: 'r', sellable: 5 },
+      2,
+      84,
+      summary,
+      undefined,
+      222,
+    );
+    expect(rebelOk).toEqual([]);
+
+    const rebelLow = evaluatePublishWarnings(
+      { name: '反贼', rarity: 'r', sellable: 5 },
+      2,
+      50,
+      summary,
+      undefined,
+      222,
+    );
+    expect(rebelLow.every((w) => w.severity === 'warn')).toBe(true);
+    expect(rebelLow.some((w) => w.message.includes('70%'))).toBe(true);
+    expect(rebelLow.some((w) => w.message.includes('今日回收价'))).toBe(false);
+
+    const otherRBlocked = evaluatePublishWarnings(
+      { name: '常客', rarity: 'r', sellable: 5 },
+      1,
+      20,
+      undefined,
+      undefined,
+      222,
+    );
+    expect(otherRBlocked[0].severity).toBe('error');
 
     const floor = findEffectiveCompetitorFloor(market, '反贼', 'r', 0);
     expect(floor.rawFloor).toBe(85);
