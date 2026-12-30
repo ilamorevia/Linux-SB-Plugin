@@ -11,7 +11,6 @@ import {
 import {
   createEmptyForgeStats,
   createEmptyPullStats,
-  sanitizeRecycleAllowedTitles,
   sanitizeRecycleSelectedTitles,
 } from './logic';
 import { loadPersistedMonitorSession, savePersistedMonitorSession } from './monitorLease';
@@ -142,15 +141,11 @@ export class GachaStore {
   }
 
   updateConfig(patch: Partial<GachaConfig>): void {
-    const nextAllowed =
-      patch.recycleAllowedTitles !== undefined
-        ? sanitizeRecycleAllowedTitles(patch.recycleAllowedTitles)
-        : this.config.recycleAllowedTitles;
     const rawNextSelected =
       patch.recycleSelectedTitles !== undefined
         ? patch.recycleSelectedTitles
         : this.config.recycleSelectedTitles;
-    const nextSelected = sanitizeRecycleSelectedTitles(rawNextSelected, nextAllowed);
+    const nextSelected = sanitizeRecycleSelectedTitles(rawNextSelected);
     const nextWarnDiff =
       patch.recycleMarketWarnDiff !== undefined
         ? Number.isFinite(patch.recycleMarketWarnDiff)
@@ -161,7 +156,6 @@ export class GachaStore {
     this.config = {
       ...this.config,
       ...patch,
-      recycleAllowedTitles: nextAllowed,
       recycleSelectedTitles: nextSelected,
       recycleMarketWarnDiff: nextWarnDiff,
       ssrKeepCounts: patch.ssrKeepCounts

@@ -2,11 +2,10 @@ import { readStorage, writeStorage } from '../../core/storage';
 import {
   createEmptyForgeStats,
   createEmptyPullStats,
-  sanitizeRecycleAllowedTitles,
   sanitizeRecycleSelectedTitles,
 } from './logic';
 import {
-  DEFAULT_RECYCLE_ALLOWED_TITLES,
+  DEFAULT_RECYCLE_SELECTED_TITLES,
   type AutoMarketSettings,
   type ForgeStatsRecord,
   type GachaConfig,
@@ -38,8 +37,7 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   forgeKeepCount: 0,
   ssrKeepCounts: {},
   urProtectedInstances: [],
-  recycleAllowedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
-  recycleSelectedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
+  recycleSelectedTitles: [...DEFAULT_RECYCLE_SELECTED_TITLES],
   recycleKeepCount: 0,
   recycleMarketWarnDiff: 0,
   marketDurationHours: 24,
@@ -52,21 +50,9 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
 
 export function loadGachaConfig(): GachaConfig {
   const saved = readStorage<Partial<GachaConfig>>(CONFIG_KEY, {});
-  const hasSavedRecycleAllowed = Array.isArray(saved.recycleAllowedTitles);
-  const recycleAllowedTitles = hasSavedRecycleAllowed
-    ? sanitizeRecycleAllowedTitles(saved.recycleAllowedTitles!)
-    : [...DEFAULT_GACHA_CONFIG.recycleAllowedTitles];
-
-  const rawSelected = Array.isArray(saved.recycleSelectedTitles) ? saved.recycleSelectedTitles : null;
-  let recycleSelectedTitles: string[];
-  if (hasSavedRecycleAllowed) {
-    recycleSelectedTitles = sanitizeRecycleSelectedTitles(rawSelected ?? [], recycleAllowedTitles);
-  } else if (rawSelected && rawSelected.length > 0) {
-    const kept = sanitizeRecycleSelectedTitles(rawSelected, recycleAllowedTitles);
-    recycleSelectedTitles = kept.length > 0 ? kept : [...recycleAllowedTitles];
-  } else {
-    recycleSelectedTitles = [...recycleAllowedTitles];
-  }
+  const recycleSelectedTitles = Array.isArray(saved.recycleSelectedTitles)
+    ? sanitizeRecycleSelectedTitles(saved.recycleSelectedTitles)
+    : [...DEFAULT_GACHA_CONFIG.recycleSelectedTitles];
 
   const rawMarketWarnDiff = saved.recycleMarketWarnDiff;
   const recycleMarketWarnDiff =
@@ -84,7 +70,6 @@ export function loadGachaConfig(): GachaConfig {
     ssrKeepCounts:
       saved.ssrKeepCounts && typeof saved.ssrKeepCounts === 'object' ? saved.ssrKeepCounts : {},
     urProtectedInstances: Array.isArray(saved.urProtectedInstances) ? saved.urProtectedInstances : [],
-    recycleAllowedTitles,
     recycleSelectedTitles,
     recycleKeepCount: saved.recycleKeepCount ?? DEFAULT_GACHA_CONFIG.recycleKeepCount,
     recycleMarketWarnDiff,

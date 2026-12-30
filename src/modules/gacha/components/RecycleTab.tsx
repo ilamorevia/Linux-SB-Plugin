@@ -10,7 +10,6 @@ import {
   getSsrKeepCount,
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
-  isTitleRecycleAllowed,
 } from '../logic';
 
 export function RecycleTab() {
@@ -65,7 +64,7 @@ export function RecycleTab() {
   }, []);
 
   const toggleSelect = (name: string) => {
-    if (!isTitleRecycleAllowed(name, config.recycleAllowedTitles)) return;
+    if (isRecycleForbiddenTitle(name)) return;
     const next = new Set(config.recycleSelectedTitles);
     if (next.has(name)) next.delete(name);
     else next.add(name);
@@ -73,18 +72,17 @@ export function RecycleTab() {
     setConfirmOpen(false);
   };
 
-  const allowedItems = items.filter((item) => isTitleRecycleAllowed(item.name, config.recycleAllowedTitles));
-  const selectedAllowedCount = allowedItems.filter((item) => selectedSet.has(item.name)).length;
-  const allAllowedSelected = allowedItems.length > 0 && selectedAllowedCount === allowedItems.length;
-  const someAllowedSelected = selectedAllowedCount > 0 && selectedAllowedCount < allowedItems.length;
+  const selectedCount = items.filter((item) => selectedSet.has(item.name)).length;
+  const allSelected = items.length > 0 && selectedCount === items.length;
+  const someSelected = selectedCount > 0 && selectedCount < items.length;
 
-  const toggleSelectAllAllowed = () => {
-    if (allowedItems.length === 0) return;
+  const toggleSelectAll = () => {
+    if (items.length === 0) return;
     const next = new Set(config.recycleSelectedTitles);
-    if (allAllowedSelected) {
-      for (const item of allowedItems) next.delete(item.name);
+    if (allSelected) {
+      for (const item of items) next.delete(item.name);
     } else {
-      for (const item of allowedItems) next.add(item.name);
+      for (const item of items) next.add(item.name);
     }
     gachaStore.updateConfig({ recycleSelectedTitles: Array.from(next) });
     setConfirmOpen(false);
@@ -124,7 +122,6 @@ export function RecycleTab() {
     config.recycleSelectedTitles,
     0,
     qtyOverrides,
-    config.recycleAllowedTitles,
     config.recycleMarketWarnDiff,
     marketSummaries,
     config.ssrKeepCounts,
@@ -170,13 +167,7 @@ export function RecycleTab() {
           <div class="lsb-card-title">
             <span class="lsb-title-inline">
               <span>SSR 称号回收</span>
-              <HelpTip
-                text={`回收操作不可逆。「富可敌国」已永久取消回收；回收权限与市场差价提示（${
-                  config.recycleMarketWarnDiff === 0
-                    ? '高于即提示'
-                    : `差额 ≥ ${config.recycleMarketWarnDiff} 积分提示`
-                }）在「设置 → 回收设置」配置，各 SSR 保留数在「设置 → 我的称号」配置。`}
-              />
+              <HelpTip text="回收操作不可逆，「富可敌国」已永久禁止回收；各称号保留数在「设置 → 保留设置」统一配置。" />
             </span>
             <div class="lsb-row">
               <span class="lsb-pill info lsb-num">今日回收 {todayPrice ? `${todayPrice} 积分` : '未加载'}</span>
@@ -199,6 +190,40 @@ export function RecycleTab() {
             </div>
           </div>
 
+          <div class="lsb-row-between">
+            <div class="lsb-field">
+              <label class="lsb-title-inline">
+                <span>市场差价提示</span>
+                <HelpTip text="当「市场税后地板价 − 今日回收价 ≥ 设定值」时提示建议上架；设为 0 表示只要高于即提示。" />
+              </label>
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  step={5}
+                  value={config.recycleMarketWarnDiff}
+                  disabled={taskState.running}
+                  style={{ width: '68px' }}
+                  onInput={(e) =>
+                    gachaStore.updateConfig({
+                      recycleMarketWarnDiff: Math.max(
+                        0,
+                        Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                      ),
+                    })
+                  }
+                />
+                <span class="lsb-input-unit-suffix">积分</span>
+              </span>
+            </div>
+            <span class="lsb-pill neutral lsb-num">
+              {config.recycleMarketWarnDiff === 0
+                ? '高于即提示'
+                : `高于 ≥ ${config.recycleMarketWarnDiff} 积分提示`}
+            </span>
+          </div>
+
           {lastSummary && <div class="lsb-alert info">{lastSummary}</div>}
 
           <div class="lsb-table-wrap">
@@ -208,14 +233,14 @@ export function RecycleTab() {
                   <th style={{ width: '34px' }}>
                     <input
                       type="checkbox"
-                      checked={allAllowedSelected}
+                      checked={allSelected}
                       ref={(el) => {
-                        if (el) el.indeterminate = someAllowedSelected;
+                        if (el) el.indeterminate = someSelected;
                       }}
-                      disabled={taskState.running || allowedItems.length === 0}
-                      title={allAllowedSelected ? '取消全选已授权项' : '全选所有已开启回收权限的 SSR'}
-                      aria-label="全选已授权 SSR"
-                      onChange={toggleSelectAllAllowed}
+                      disabled={taskState.running || items.length === 0}
+                      title={allSelected ? '取消全选' : '全选所有可回收 SSR'}
+                      aria-label="全选可回收 SSR"
+                      onChange={toggleSelectAll}
                     />
                   </th>
                   <th>SSR 称号</th>
@@ -235,11 +260,10 @@ export function RecycleTab() {
                   </tr>
                 ) : (
                   items.map((item) => {
-                    const allowed = isTitleRecycleAllowed(item.name, config.recycleAllowedTitles);
-                    const checked = allowed && selectedSet.has(item.name);
+                    const checked = selectedSet.has(item.name);
                     const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
                     const defaultQty = Math.max(0, Math.min(item.available, item.owned - keep));
-                    const qty = allowed ? (qtyOverrides[item.titleId] ?? defaultQty) : 0;
+                    const qty = qtyOverrides[item.titleId] ?? defaultQty;
                     const summary = marketSummaries[`ssr:${item.name}`] ?? marketSummaries[item.name];
                     const netFloor = summary?.netFloorPrice ?? null;
                     const diff = netFloor !== null && todayPrice > 0 ? netFloor - todayPrice : null;
@@ -250,23 +274,17 @@ export function RecycleTab() {
                     );
 
                     return (
-                      <tr key={item.titleId} class={allowed ? '' : 'dimmed'}>
+                      <tr key={item.titleId}>
                         <td>
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={!allowed || taskState.running}
-                            title={allowed ? undefined : '未开启该 SSR 的回收权限，请在「设置 → 回收设置」开启'}
+                            disabled={taskState.running}
                             onChange={() => toggleSelect(item.name)}
                           />
                         </td>
                         <td>
                           {item.icon} {item.name}
-                          {!allowed && (
-                            <span class="lsb-pill neutral" style={{ marginLeft: '6px' }}>
-                              禁止回收
-                            </span>
-                          )}
                         </td>
                         <td>
                           {item.owned} / {item.available} / <strong>留 {keep}</strong>
@@ -277,7 +295,7 @@ export function RecycleTab() {
                             min={0}
                             max={item.available}
                             value={qty}
-                            disabled={!allowed || !checked || taskState.running}
+                            disabled={!checked || taskState.running}
                             style={{ width: '68px' }}
                             onInput={(e) => {
                               const val = Math.max(

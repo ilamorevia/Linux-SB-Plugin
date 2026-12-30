@@ -11,16 +11,12 @@ import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { gachaStore } from '../context';
 import {
   getSsrKeepCount,
-  isRecycleForbiddenTitle,
-  isTitleRecycleAllowed,
   makeUrProtectKey,
 } from '../logic';
 import { parseModalConfirmForm } from '../parsers';
 import {
-  DEFAULT_RECYCLE_ALLOWED_TITLES,
   OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
-  RECYCLE_CONFIGURABLE_SSR_TITLES,
   type ForgeSourceRarity,
   type ProfileTitleItem,
 } from '../types';
@@ -71,7 +67,7 @@ function ShieldIcon({ filled }: { filled: boolean }) {
 
 export function SettingsTab() {
   const [, setTick] = useState(0);
-  const [subView, setSubView] = useState<'titles' | 'recycle' | 'general'>('titles');
+  const [subView, setSubView] = useState<'titles' | 'keep' | 'general'>('titles');
   const [titleFilter, setTitleFilter] = useState<'all' | 'owned'>('all');
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [equippingKey, setEquippingKey] = useState<string | null>(null);
@@ -518,37 +514,11 @@ export function SettingsTab() {
 
   const visibleSsrList = titleFilter === 'owned' ? ssrList.filter((i) => i.count > 0) : ssrList;
   const belowGroupsOrder: ForgeSourceRarity[] = ['sr', 'r', 'n'];
+  const configuredKeepCount = Object.values(config.ssrKeepCounts).filter((v) => v > 0).length;
 
-  // Build configurable SSR list for Recycle Settings (excludes permanently forbidden titles like 富可敌国)
-  const recycleSsrMap = new Map<string, { name: string; icon: string }>();
-  for (const item of RECYCLE_CONFIGURABLE_SSR_TITLES) {
-    recycleSsrMap.set(item.name, { name: item.name, icon: item.icon });
-  }
-  for (const item of ssrList) {
-    if (isRecycleForbiddenTitle(item.name)) continue;
-    if (!recycleSsrMap.has(item.name)) {
-      recycleSsrMap.set(item.name, { name: item.name, icon: item.icon });
-    }
-  }
-  const recycleConfigurableSsrs = Array.from(recycleSsrMap.values());
-  const recycleAllowedSet = new Set(config.recycleAllowedTitles);
-  const enabledRecycleCount = recycleConfigurableSsrs.filter((s) => recycleAllowedSet.has(s.name)).length;
-
-  const toggleRecyclePermission = (name: string) => {
-    if (isRecycleForbiddenTitle(name)) return;
-    const next = new Set(config.recycleAllowedTitles);
-    if (next.has(name)) next.delete(name);
-    else next.add(name);
-    gachaStore.updateConfig({ recycleAllowedTitles: Array.from(next) });
-  };
-
-  const resetRecycleSettings = () => {
-    gachaStore.updateConfig({
-      recycleAllowedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
-      recycleSelectedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
-      recycleMarketWarnDiff: 0,
-    });
-    appRuntime.log('info', '设置', '已恢复回收设置默认值（默认允许「氪金大佬」「全站偶像」，市场差价提示阈值 0）');
+  const resetAllKeepCounts = () => {
+    gachaStore.updateConfig({ ssrKeepCounts: {} });
+    appRuntime.log('info', '设置', '已清空全部称号保留数量');
   };
 
   const toggleBelowProtect = (name: string) => {
@@ -558,7 +528,7 @@ export function SettingsTab() {
     gachaStore.updateConfig({ forgeExcludedTitles: Array.from(next) });
   };
 
-  const setSsrKeep = (name: string, val: number) => {
+  const setTitleKeep = (name: string, val: number) => {
     const next = { ...config.ssrKeepCounts };
     const safe = Math.max(0, Math.floor(val));
     if (safe > 0) next[name] = safe;
@@ -612,10 +582,7 @@ export function SettingsTab() {
             value={subView}
             options={[
               { value: 'titles', label: '我的称号' },
-              {
-                value: 'recycle',
-                label: `回收设置 (${enabledRecycleCount}/${recycleConfigurableSsrs.length})`,
-              },
+              { value: 'keep', label: '保留设置' },
               { value: 'general', label: '常规与备份' },
             ]}
             onChange={setSubView}
@@ -634,14 +601,29 @@ export function SettingsTab() {
                 '同步背包'
               )}
             </button>
-          ) : subView === 'recycle' ? (
-            <button
-              class="lsb-btn sm ghost"
-              disabled={taskState.running}
-              onClick={resetRecycleSettings}
-            >
-              恢复默认
-            </button>
+          ) : subView === 'keep' ? (
+            <div class="lsb-row" style={{ gap: '6px' }}>
+              <button
+                class="lsb-btn sm ghost"
+                disabled={taskState.running || configuredKeepCount === 0}
+                onClick={resetAllKeepCounts}
+              >
+                全部清零
+              </button>
+              <button
+                class="lsb-btn sm"
+                disabled={loadingProfile || taskState.running}
+                onClick={refreshMyTitles}
+              >
+                {loadingProfile ? (
+                  <>
+                    <Spinner /> 同步中
+                  </>
+                ) : (
+                  '同步背包'
+                )}
+              </button>
+            </div>
           ) : (
             <span class={`lsb-pill ${settings.dryRun ? 'dry' : 'live'}`}>
               {settings.dryRun ? '模拟模式' : '实盘模式'}
@@ -765,7 +747,7 @@ export function SettingsTab() {
                 <span class="lsb-title-inline">
                   <span class="lsb-rarity ssr">SSR</span>
                   <span>SSR 称号</span>
-                  <HelpTip text="「留」数字同时应用于回收与交易上架；点击皇冠图标可直接佩戴或卸下。" />
+                  <HelpTip text="点击皇冠图标可直接佩戴或卸下；各称号保留数请在「设置 → 保留设置」统一配置。" />
                 </span>
                 <span class="lsb-muted lsb-num">
                   持有 {ssrList.filter((i) => i.count > 0).length} / {ssrList.length}
@@ -776,7 +758,6 @@ export function SettingsTab() {
               ) : (
                 <div class="lsb-title-grid">
                   {visibleSsrList.map((item) => {
-                    const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
                     const actionKey = `ssr:${item.name}`;
                     const busy = equippingKey === actionKey;
                     const owned = item.count > 0 && Boolean(item.profile);
@@ -821,21 +802,6 @@ export function SettingsTab() {
                               </button>
                             )
                           )}
-                          <label class={`lsb-keep-pill ${keep > 0 ? 'has-value' : ''}`} title="回收与交易上架统一保留数">
-                            <span>留</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={9999}
-                              value={keep}
-                              onInput={(e) =>
-                                setSsrKeep(
-                                  item.name,
-                                  Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                                )
-                              }
-                            />
-                          </label>
                         </div>
                       </div>
                     );
@@ -929,99 +895,113 @@ export function SettingsTab() {
               );
             })}
           </>
-        ) : subView === 'recycle' ? (
-        <div class="lsb-card" key="settings-recycle">
-          <div class="lsb-card-title">
-            <span>回收设置</span>
-            <span class="lsb-pill info lsb-num">
-              已开启 {enabledRecycleCount} / {recycleConfigurableSsrs.length}
-            </span>
-          </div>
-
-          <div class="lsb-rule-block">
-            <div class="lsb-rule-title">
-              <span class="lsb-title-inline">
-                <span>规则一：SSR 回收权限</span>
-                <HelpTip text="开启回收权限的 SSR 才可在「回收」页勾选；关闭后回收页对应选择框为未勾选且置灰不可点击。「富可敌国」已永久取消回收。" />
-              </span>
-            </div>
-            <div class="lsb-table-wrap">
-              <table class="lsb-table">
-                <thead>
-                  <tr>
-                    <th>SSR 称号</th>
-                    <th style={{ width: '150px' }}>回收权限</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recycleConfigurableSsrs.map((item) => {
-                    const allowed = isTitleRecycleAllowed(item.name, config.recycleAllowedTitles);
-                    return (
-                      <tr key={item.name}>
-                        <td>
-                          <span class="lsb-rarity ssr">SSR</span> {item.icon} {item.name}
-                        </td>
-                        <td>
-                          <label class="lsb-row" style={{ gap: '8px', cursor: 'pointer' }}>
-                            <span class="lsb-switch blue">
-                              <input
-                                type="checkbox"
-                                checked={allowed}
-                                disabled={taskState.running}
-                                onChange={() => toggleRecyclePermission(item.name)}
-                              />
-                              <span class="lsb-switch-track" />
-                            </span>
-                            <span class="lsb-muted">{allowed ? '允许回收' : '禁止回收'}</span>
-                          </label>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="lsb-rule-block">
-            <div class="lsb-rule-title">
-              <span class="lsb-title-inline">
-                <span>规则二：市场价对比提示</span>
-                <HelpTip text="当「市场税后地板价 − 今日回收价 ≥ 设定值」时提示建议上架；设为 0 表示只要高于即提示（差额 > 0）。" />
-              </span>
-              <span class="lsb-pill neutral lsb-num">
-                {config.recycleMarketWarnDiff === 0
-                  ? '高于即提示'
-                  : `高于 ≥ ${config.recycleMarketWarnDiff} 积分提示`}
-              </span>
-            </div>
-            <div class="lsb-row-between">
-              <div class="lsb-field">
-                <label>市场税后价高于今日回收价 ≥</label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    max={100000}
-                    step={5}
-                    value={config.recycleMarketWarnDiff}
-                    disabled={taskState.running}
-                    style={{ width: '74px' }}
-                    onInput={(e) =>
-                      gachaStore.updateConfig({
-                        recycleMarketWarnDiff: Math.max(
-                          0,
-                          Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                        ),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">积分</span>
+        ) : subView === 'keep' ? (
+          <>
+            {/* SSR Keep Group */}
+            <div class="lsb-card" key="settings-keep-ssr">
+              <div class="lsb-card-title">
+                <span class="lsb-title-inline">
+                  <span class="lsb-rarity ssr">SSR</span>
+                  <span>SSR 保留数</span>
+                  <HelpTip text="支持按全称号设置保留数（不含 UR）：SSR 同步应用于回收、交易上架与自动盯盘合并重挂；SR/R/N 同步应用于熔炼与 R 级「反贼」上架。" />
+                </span>
+                <span class="lsb-muted lsb-num">
+                  已设 {ssrList.filter((i) => getSsrKeepCount(config.ssrKeepCounts, i.name, 0) > 0).length} /{' '}
+                  {ssrList.length}
                 </span>
               </div>
+              <div class="lsb-title-grid">
+                {ssrList.map((item) => {
+                  const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+                  return (
+                    <div key={`keep-ssr:${item.name}`} class="lsb-title-tile">
+                      <div class="lsb-title-tile-main">
+                        <span class="lsb-title-icon-badge">{item.icon}</span>
+                        <div class="lsb-title-info">
+                          <span class="lsb-title-name-row">{item.name}</span>
+                          <span class="lsb-title-sub">
+                            {item.count > 0 ? `持有 ×${item.count}` : '未持有'}
+                          </span>
+                        </div>
+                      </div>
+                      <label class={`lsb-keep-pill ${keep > 0 ? 'has-value' : ''}`} title="设置保留数量">
+                        <span>留</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={9999}
+                          value={keep}
+                          disabled={taskState.running}
+                          onInput={(e) =>
+                            setTitleKeep(
+                              item.name,
+                              Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </div>
+
+            {/* SR / R / N Keep Groups */}
+            {belowGroupsOrder.map((tier) => {
+              const list = belowList.filter((t) => t.rarity === tier);
+              if (list.length === 0) return null;
+              const configuredInTier = list.filter(
+                (t) => getSsrKeepCount(config.ssrKeepCounts, t.name, 0) > 0,
+              ).length;
+              return (
+                <div class="lsb-card" key={`settings-keep-${tier}`}>
+                  <div class="lsb-card-title">
+                    <span class="lsb-title-inline">
+                      <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
+                      <span>{RARITY_LABELS[tier]} 级保留数</span>
+                    </span>
+                    <span class="lsb-muted lsb-num">
+                      已设 {configuredInTier} / {list.length}
+                    </span>
+                  </div>
+                  <div class="lsb-title-grid dense">
+                    {list.map((item) => {
+                      const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+                      return (
+                        <div key={`keep-${tier}:${item.name}`} class="lsb-title-tile dense">
+                          <div class="lsb-title-tile-main">
+                            <span class="lsb-title-icon-badge">{item.icon}</span>
+                            <div class="lsb-title-info">
+                              <span class="lsb-title-name-row">{item.name}</span>
+                              <span class="lsb-title-sub">
+                                {item.count > 0 ? `×${item.count}` : '未持有'}
+                              </span>
+                            </div>
+                          </div>
+                          <label class={`lsb-keep-pill ${keep > 0 ? 'has-value' : ''}`} title="设置保留数量">
+                            <span>留</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={9999}
+                              value={keep}
+                              disabled={taskState.running}
+                              onInput={(e) =>
+                                setTitleKeep(
+                                  item.name,
+                                  Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                                )
+                              }
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </>
         ) : (
         <>
         <div class="lsb-card" key="settings-safety">

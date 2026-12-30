@@ -94,6 +94,7 @@ export function ForgeTab() {
           excludedTitles,
           config.forgeKeepCount,
           fresh.sourceRarityValues[tier],
+          config.ssrKeepCounts,
         ),
       );
       setRebelConfirmed(false);
@@ -191,7 +192,7 @@ export function ForgeTab() {
           <div class="lsb-card-title">
             <span class="lsb-title-inline">
               <span>熔炼档位与策略</span>
-              <HelpTip text="不参与熔炼的保护称号请在「设置 → 我的称号 → SSR以下保护」中配置。" />
+              <HelpTip text="熔炼保护称号在「设置 → 我的称号」配置，单称号保留数在「设置 → 保留设置」配置。" />
             </span>
             <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshForge}>
               {loading ? (

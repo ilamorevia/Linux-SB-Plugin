@@ -845,7 +845,7 @@ export function MarketTab() {
               <div class="lsb-card-title">
                 <span class="lsb-title-inline">
                   <span>自动定价与上架清单</span>
-                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；各 SSR 保留数在「设置 → 我的称号」统一配置。" />
+                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；各称号保留数在「设置 → 保留设置」统一配置。" />
                 </span>
                 <div class="lsb-row">
                   {hasManualPriceRows && (

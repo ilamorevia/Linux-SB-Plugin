@@ -447,6 +447,7 @@ export function buildForgeTierPlan(
   excludedTitleNames: Iterable<string>,
   keepCount: number,
   sourceRarityValue?: string,
+  perTitleKeepCounts?: Record<string, number>,
 ): ForgeTierPlanSummary {
   const rule = FORGE_RULES[sourceRarity];
   const resolvedSourceValue = sourceRarityValue?.trim() || sourceRarity;
@@ -467,7 +468,9 @@ export function buildForgeTierPlan(
       skippedExcluded.push(item.name);
       continue;
     }
-    const maxAllowedByKeep = Math.max(0, item.owned - safeKeep);
+    const perTitleKeep = getSsrKeepCount(perTitleKeepCounts, item.name, 0);
+    const effectiveKeep = Math.max(safeKeep, perTitleKeep);
+    const maxAllowedByKeep = Math.max(0, item.owned - effectiveKeep);
     const usable = Math.max(0, Math.min(item.available, maxAllowedByKeep));
     if (usable > 0) {
       pool.push({ item, remaining: usable });
@@ -647,41 +650,15 @@ export function isRecycleForbiddenTitle(titleName: string): boolean {
   return RECYCLE_FORBIDDEN_TITLES.includes(titleName);
 }
 
-export function sanitizeRecycleAllowedTitles(names: Iterable<string>): string[] {
+export function sanitizeRecycleSelectedTitles(selected: Iterable<string>): string[] {
   const result: string[] = [];
   const seen = new Set<string>();
-  for (const name of names) {
+  for (const name of selected) {
     if (!name || isRecycleForbiddenTitle(name) || seen.has(name)) continue;
     seen.add(name);
     result.push(name);
   }
   return result;
-}
-
-export function sanitizeRecycleSelectedTitles(
-  selected: Iterable<string>,
-  allowed: Iterable<string>,
-): string[] {
-  const allowedSet = new Set(sanitizeRecycleAllowedTitles(allowed));
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const name of selected) {
-    if (!name || !allowedSet.has(name) || seen.has(name)) continue;
-    seen.add(name);
-    result.push(name);
-  }
-  return result;
-}
-
-export function isTitleRecycleAllowed(
-  titleName: string,
-  allowedTitles: Iterable<string>,
-): boolean {
-  if (isRecycleForbiddenTitle(titleName)) return false;
-  for (const allowed of allowedTitles) {
-    if (allowed === titleName) return true;
-  }
-  return false;
 }
 
 /**
@@ -707,19 +684,17 @@ export function buildRecyclePlan(
   selectedNames: Iterable<string>,
   keepCount: number,
   qtyOverrides: Record<number, number>,
-  allowedTitles: Iterable<string>,
   marketWarnDiff: number,
   marketSummaries?: Record<string, TitleMarketSummary>,
   perTitleKeepCounts?: Record<string, number>,
 ): RecyclePlan {
-  const allowedSet = new Set(sanitizeRecycleAllowedTitles(allowedTitles));
-  const selectedSet = new Set(selectedNames);
+  const selectedSet = new Set(sanitizeRecycleSelectedTitles(selectedNames));
   const safeWarnDiff = Number.isFinite(marketWarnDiff) ? Math.max(0, Math.floor(marketWarnDiff)) : 0;
   const rows: RecyclePlannedRow[] = [];
 
   for (const item of items) {
     if (isRecycleForbiddenTitle(item.name)) continue;
-    if (!allowedSet.has(item.name) || !selectedSet.has(item.name)) continue;
+    if (!selectedSet.has(item.name)) continue;
     const effectiveKeep = getSsrKeepCount(perTitleKeepCounts, item.name, keepCount);
     const defaultQty = Math.max(0, Math.min(item.available, item.owned - effectiveKeep));
     const rawOverride = qtyOverrides[item.titleId];

@@ -25,13 +25,11 @@ import {
   isMarketPublishableTitle,
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
-  isTitleRecycleAllowed,
   isUrInstanceProtected,
   makeUrProtectKey,
   mergeForgeOutcomeIntoStats,
   mergePullIntoStats,
   planAutoBuyOrders,
-  sanitizeRecycleAllowedTitles,
   sanitizeRecycleSelectedTitles,
   splitPublishQuantity,
   suggestListingPrice,
@@ -41,8 +39,7 @@ import {
 } from '../src/modules/gacha/logic';
 import {
   AUTO_MONITOR_TITLES,
-  DEFAULT_RECYCLE_ALLOWED_TITLES,
-  RECYCLE_CONFIGURABLE_SSR_TITLES,
+  DEFAULT_RECYCLE_SELECTED_TITLES,
   type ForgeMaterialItem,
   type MarketListing,
   type MyListing,
@@ -139,6 +136,12 @@ describe('forge allocation & chunking logic', () => {
       { titleId: 2, checkboxValue: '2', name: '潜水员', icon: '🐙', qty: 4, availableBefore: 4, ownedBefore: 5 },
       { titleId: 3, checkboxValue: '3', name: '吃瓜群众', icon: '🍉', qty: 5, availableBefore: 7, ownedBefore: 7 },
     ]);
+
+    // Per-title keep count overrides lower global keepCount (吃瓜群众 keep=4 => usable 3 => total 4+3=7 => 2 forges)
+    const perTitlePlan = buildForgeTierPlan(items, 'n', ['萌新'], 1, 'n', { 吃瓜群众: 4 });
+    expect(perTitlePlan.totalUsable).toBe(7);
+    expect(perTitlePlan.totalForges).toBe(2);
+    expect(perTitlePlan.totalConsumed).toBe(6);
   });
 
   it('auto-splits into <=1000 forge batches when materials exceed single submit cap', () => {
@@ -238,7 +241,6 @@ describe('recycle & market pricing logic', () => {
       ['全站偶像'],
       1,
       {},
-      ['全站偶像'],
       0,
       { 全站偶像: summary },
     );
@@ -253,7 +255,6 @@ describe('recycle & market pricing logic', () => {
       ['全站偶像'],
       1,
       {},
-      ['全站偶像'],
       25,
       { 全站偶像: summary },
     );
@@ -266,7 +267,6 @@ describe('recycle & market pricing logic', () => {
       ['全站偶像'],
       1,
       {},
-      ['全站偶像'],
       20,
       { 全站偶像: summary },
     );
@@ -352,24 +352,18 @@ describe('recycle & market pricing logic', () => {
     expect(calcDefaultSellQuantity(130, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(120);
     expect(calcDefaultSellQuantity(5, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(0);
 
-    // Recycle uses unified per-SSR keep count and enforces permission + permanent 富可敌国 ban
+    // Recycle uses unified per-SSR keep count, allows non-forbidden SSRs, and permanently bans 富可敌国
     const recItems: RecycleItem[] = [
       { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr', owned: 10, available: 10, desc: '' },
       { titleId: 20, name: '氪金大佬', icon: '💎', rarity: 'ssr', owned: 5, available: 5, desc: '' },
       { titleId: 21, name: '欧皇', icon: '🍀', rarity: 'ssr', owned: 8, available: 8, desc: '' },
       { titleId: 22, name: '富可敌国', icon: '💰', rarity: 'ssr', owned: 3, available: 3, desc: '' },
     ];
-    expect(DEFAULT_RECYCLE_ALLOWED_TITLES).toEqual(['氪金大佬', '全站偶像']);
-    expect(RECYCLE_CONFIGURABLE_SSR_TITLES.some((t) => t.name === '富可敌国')).toBe(false);
+    expect(DEFAULT_RECYCLE_SELECTED_TITLES).toEqual(['氪金大佬', '全站偶像']);
     expect(isRecycleForbiddenTitle('富可敌国')).toBe(true);
-    expect(isTitleRecycleAllowed('富可敌国', ['富可敌国', '氪金大佬'])).toBe(false);
-    expect(sanitizeRecycleAllowedTitles(['富可敌国', '氪金大佬', '全站偶像', '氪金大佬'])).toEqual([
-      '氪金大佬',
-      '全站偶像',
-    ]);
     expect(
-      sanitizeRecycleSelectedTitles(['富可敌国', '欧皇', '全站偶像'], ['氪金大佬', '全站偶像']),
-    ).toEqual(['全站偶像']);
+      sanitizeRecycleSelectedTitles(['富可敌国', '欧皇', '全站偶像', '欧皇']),
+    ).toEqual(['欧皇', '全站偶像']);
 
     const recPlan = buildRecyclePlan(
       recItems,
@@ -377,12 +371,11 @@ describe('recycle & market pricing logic', () => {
       ['全站偶像', '欧皇', '富可敌国'],
       0,
       {},
-      ['氪金大佬', '全站偶像', '富可敌国'],
       0,
       undefined,
       ssrKeeps,
     );
-    expect(recPlan.rows.map((r) => r.item.name)).toEqual(['全站偶像']);
+    expect(recPlan.rows.map((r) => r.item.name)).toEqual(['全站偶像']); // 欧皇 owned 8 - keep 10 = 0; 富可敌国 forbidden
     expect(recPlan.totalQty).toBe(7); // 10 - 3
 
     // Market warn threshold boundary checks

@@ -521,6 +521,7 @@ async function runForgeJob(initialJob: PersistedForgeJob, isResume: boolean): Pr
         currentJob.excludedTitles,
         currentJob.keepCount,
         currentSourceValues[tier],
+        gachaStore.getConfig().ssrKeepCounts,
       );
 
       if (plan.batches.length === 0) {
