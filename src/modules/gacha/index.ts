@@ -12,6 +12,8 @@ import { maybeResumeGlobalTask } from './globalTasks';
 import { isAutoMonitorIntentActive } from './monitorLease';
 import { getPersistedGlobalJob, hasActiveGlobalTask } from './taskLease';
 
+declare const __APP_VERSION__: string | undefined;
+
 const EXCLUDED_CROSS_SITE_PREFIXES = ['/login', '/register', '/logout', '/password_recovery', '/oauth_login'];
 
 export function isExcludedMonitorPath(pathname: string): boolean {
@@ -21,7 +23,7 @@ export function isExcludedMonitorPath(pathname: string): boolean {
 export const gachaModule: PluginModule = {
   id: 'gacha',
   name: '称号系统助手',
-  version: '0.1.0',
+  version: typeof __APP_VERSION__ === 'string' && __APP_VERSION__ ? __APP_VERSION__ : '1.0.0',
   match: (url: URL) => {
     if (url.pathname.startsWith('/gacha')) return true;
     if (isExcludedMonitorPath(url.pathname)) return false;

@@ -38,6 +38,7 @@ const releaseDownloadBase = `${repoUrl}/releases/latest/download`;
 export default defineConfig({
   define: {
     __GITHUB_REPO__: JSON.stringify(githubRepo),
+    __APP_VERSION__: JSON.stringify(scriptVersion),
   },
   plugins: [
     monkey({
