@@ -849,7 +849,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 .lsb-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 10px 14px;
 }
 .lsb-form-grid .lsb-field {

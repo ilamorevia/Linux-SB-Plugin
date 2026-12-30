@@ -931,7 +931,7 @@ export function SettingsTab() {
                         min={0}
                         max={9999}
                         step={1}
-                        width="72px"
+                        width="76px"
                         highlight={keep > 0}
                         disabled={taskState.running}
                         title="设置保留数量"
@@ -981,7 +981,7 @@ export function SettingsTab() {
                             min={0}
                             max={9999}
                             step={1}
-                            width="72px"
+                            width="76px"
                             highlight={keep > 0}
                             disabled={taskState.running}
                             title="设置保留数量"
@@ -1128,7 +1128,7 @@ export function SettingsTab() {
                   max={10000}
                   step={100}
                   unit="ms"
-                  width="94px"
+                  width="112px"
                   onChange={(min) =>
                     appRuntime.updateSettings({
                       readDelay: { min, max: Math.max(min, settings.readDelay.max) },
@@ -1143,7 +1143,7 @@ export function SettingsTab() {
                   max={10000}
                   step={100}
                   unit="ms"
-                  width="94px"
+                  width="112px"
                   onChange={(max) =>
                     appRuntime.updateSettings({
                       readDelay: { min: settings.readDelay.min, max },
@@ -1162,7 +1162,7 @@ export function SettingsTab() {
                   max={20000}
                   step={100}
                   unit="ms"
-                  width="94px"
+                  width="112px"
                   onChange={(min) =>
                     appRuntime.updateSettings({
                       writeDelay: { min, max: Math.max(min, settings.writeDelay.max) },
@@ -1177,7 +1177,7 @@ export function SettingsTab() {
                   max={20000}
                   step={100}
                   unit="ms"
-                  width="94px"
+                  width="112px"
                   onChange={(max) =>
                     appRuntime.updateSettings({
                       writeDelay: { min: settings.writeDelay.min, max },

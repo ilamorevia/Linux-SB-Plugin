@@ -194,7 +194,7 @@ export function PullTab() {
                 min={0}
                 step={800}
                 unit="积分"
-                width="118px"
+                width="156px"
                 disabled={taskState.running}
                 onChange={(val) => gachaStore.updateConfig({ pullMinBalance: val })}
               />

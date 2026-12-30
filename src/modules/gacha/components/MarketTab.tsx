@@ -883,7 +883,7 @@ export function MarketTab() {
                     min={0}
                     max={10000}
                     step={1}
-                    width="88px"
+                    width="98px"
                     disabled={
                       taskState.running ||
                       config.marketPricingStrategy === 'manual' ||
@@ -1118,7 +1118,7 @@ export function MarketTab() {
                                     max={MARKET_MAX_PRICE}
                                     step={1}
                                     placeholder="待扫盘"
-                                    width="98px"
+                                    width="108px"
                                     disabled={taskState.running}
                                     onClear={() =>
                                       setDrafts((prev) => ({
