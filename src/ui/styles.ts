@@ -1326,27 +1326,8 @@ table.lsb-table tr.dimmed {
     background var(--lsb-dur-micro) ease,
     border-color var(--lsb-dur-micro) ease;
 }
-.lsb-stat-box::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2.5px;
-  background: transparent;
-}
-.lsb-stat-box.highlight {
-  background: linear-gradient(180deg, rgba(0, 122, 255, 0.12) 0%, rgba(0, 122, 255, 0.05) 100%);
-  border-color: rgba(0, 122, 255, 0.14);
-}
-.lsb-stat-box.rarity-ssr::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-.lsb-stat-box.rarity-ssr { background: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.04) 100%); }
-.lsb-stat-box.rarity-sr::before { background: linear-gradient(90deg, #a855f7, #c084fc); }
-.lsb-stat-box.rarity-sr { background: linear-gradient(180deg, rgba(168, 85, 247, 0.10) 0%, rgba(168, 85, 247, 0.03) 100%); }
-.lsb-stat-box.rarity-r::before { background: linear-gradient(90deg, #007aff, #38bdf8); }
-.lsb-stat-box.rarity-r { background: linear-gradient(180deg, rgba(0, 122, 255, 0.10) 0%, rgba(0, 122, 255, 0.03) 100%); }
-.lsb-stat-box.rarity-n::before { background: rgba(142, 142, 147, 0.45); }
 .lsb-stat-box:hover {
+  background: var(--lsb-fill-hover);
   transform: translateY(-1.5px);
 }
 .lsb-stat-box:hover .lsb-stat-val {
@@ -2116,7 +2097,7 @@ table.lsb-table tr.dimmed {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px 10px 9px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: var(--lsb-fill);
   border: 0.5px solid transparent;
@@ -2191,17 +2172,6 @@ table.lsb-table tr.dimmed {
 .lsb-stat-tile-cloud {
   color: var(--lsb-text-secondary);
   white-space: nowrap;
-}
-.lsb-stat-tile-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: transparent;
-}
-.lsb-prob-bar-fill.is-cloud-ref {
-  opacity: 0.34;
 }
 
 /* Forge Live Consume Preview & Session Strip */
