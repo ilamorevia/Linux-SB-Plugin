@@ -1220,6 +1220,32 @@ table.lsb-table tr:last-child td {
 table.lsb-table tr.dimmed {
   opacity: 0.52;
 }
+table.lsb-table tr.dimmed:hover {
+  opacity: 0.88;
+}
+.lsb-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--lsb-accent);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background var(--lsb-dur-micro) ease, opacity var(--lsb-dur-micro) ease;
+}
+.lsb-link-btn:hover:not(:disabled) {
+  background: var(--lsb-accent-soft);
+}
+.lsb-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 /* Rarity Tags */
 .lsb-rarity {

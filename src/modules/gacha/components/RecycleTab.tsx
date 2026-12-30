@@ -12,10 +12,12 @@ import {
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
 } from '../logic';
+import type { RecycleItem } from '../types';
 
 export function RecycleTab() {
   const [, setTick] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [scanningId, setScanningId] = useState<number | null>(null);
   const [qtyOverrides, setQtyOverrides] = useState<Record<number, number>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lastSummary, setLastSummary] = useState<string | null>(null);
@@ -87,6 +89,29 @@ export function RecycleTab() {
     }
     gachaStore.updateConfig({ recycleSelectedTitles: Array.from(next) });
     setConfirmOpen(false);
+  };
+
+  const scanSingleSsr = async (item: RecycleItem) => {
+    if (taskState.running || scanningId !== null) return;
+    setScanningId(item.titleId);
+    try {
+      const summary = await gachaStore.service.scanTitleMarket(item, {
+        todayRecyclePrice: todayPrice,
+        maxPages: 1,
+      });
+      gachaStore.setMarketSummary(summary);
+      appRuntime.log(
+        'info',
+        '回收',
+        summary.floorPrice !== null
+          ? `已比价「${item.name}」：地板 ${summary.floorPrice}（税后 ${summary.netFloorPrice}）`
+          : `已比价「${item.name}」：市场当前无在售`,
+      );
+    } catch (err) {
+      appRuntime.log('error', '回收', err instanceof Error ? err.message : String(err));
+    } finally {
+      setScanningId(null);
+    }
   };
 
   const scanMarketForSsr = async () => {
@@ -172,13 +197,6 @@ export function RecycleTab() {
             </span>
             <div class="lsb-row">
               <span class="lsb-pill info lsb-num">今日回收 {todayPrice ? `${todayPrice} 积分` : '未加载'}</span>
-              <button
-                class="lsb-btn sm"
-                disabled={loading || taskState.running || items.length === 0}
-                onClick={scanMarketForSsr}
-              >
-                比对市场价
-              </button>
               <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshRecycle}>
                 {loading ? (
                   <>
@@ -208,11 +226,13 @@ export function RecycleTab() {
                 onChange={(val) => gachaStore.updateConfig({ recycleMarketWarnDiff: val })}
               />
             </div>
-            <span class="lsb-pill neutral lsb-num">
-              {config.recycleMarketWarnDiff === 0
-                ? '高于即提示'
-                : `高于 ≥ ${config.recycleMarketWarnDiff} 积分提示`}
-            </span>
+            <button
+              class="lsb-btn sm"
+              disabled={loading || taskState.running || scanningId !== null || items.length === 0}
+              onClick={scanMarketForSsr}
+            >
+              比对市场价
+            </button>
           </div>
 
           {lastSummary && <div class="lsb-alert info">{lastSummary}</div>}
@@ -235,8 +255,8 @@ export function RecycleTab() {
                     />
                   </th>
                   <th>SSR 称号</th>
-                  <th>拥有 / 可收 / 保留</th>
-                  <th style={{ width: '112px' }}>本次回收</th>
+                  <th>可回收</th>
+                  <th>本次回收</th>
                   <th>市场税后地板</th>
                 </tr>
               </thead>
@@ -253,8 +273,10 @@ export function RecycleTab() {
                   items.map((item) => {
                     const checked = selectedSet.has(item.name);
                     const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
-                    const defaultQty = Math.max(0, Math.min(item.available, item.owned - keep));
-                    const qty = qtyOverrides[item.titleId] ?? defaultQty;
+                    const maxByKeep = Math.max(0, Math.min(item.available, item.owned - keep));
+                    const rawQty = qtyOverrides[item.titleId] ?? maxByKeep;
+                    const qty = Math.max(0, Math.min(maxByKeep, rawQty));
+                    const rowReward = checked && todayPrice > 0 ? qty * todayPrice : 0;
                     const summary = marketSummaries[`ssr:${item.name}`] ?? marketSummaries[item.name];
                     const netFloor = summary?.netFloorPrice ?? null;
                     const diff = netFloor !== null && todayPrice > 0 ? netFloor - todayPrice : null;
@@ -263,9 +285,10 @@ export function RecycleTab() {
                       todayPrice,
                       config.recycleMarketWarnDiff,
                     );
+                    const isRowScanning = scanningId === item.titleId;
 
                     return (
-                      <tr key={item.titleId}>
+                      <tr key={item.titleId} class={!checked ? 'dimmed' : ''}>
                         <td>
                           <input
                             type="checkbox"
@@ -278,38 +301,69 @@ export function RecycleTab() {
                           {item.icon} {item.name}
                         </td>
                         <td>
-                          {item.owned} / {item.available} / <strong>留 {keep}</strong>
+                          <span class="lsb-row" style={{ gap: '6px' }}>
+                            <span class="lsb-num">{item.available} 个</span>
+                            {item.owned !== item.available && (
+                              <span class="lsb-muted lsb-num">共 {item.owned}</span>
+                            )}
+                            {keep > 0 && <span class="lsb-pill info lsb-num">留 {keep}</span>}
+                          </span>
                         </td>
                         <td>
-                          <NumberStepper
-                            size="sm"
-                            value={qty}
-                            min={0}
-                            max={item.available}
-                            step={1}
-                            width="92px"
-                            disabled={!checked || taskState.running}
-                            onChange={(val) =>
-                              setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))
-                            }
-                          />
+                          <span class="lsb-row" style={{ gap: '8px', flexWrap: 'nowrap' }}>
+                            <NumberStepper
+                              size="sm"
+                              value={qty}
+                              min={0}
+                              max={maxByKeep}
+                              step={1}
+                              width="92px"
+                              disabled={!checked || taskState.running || maxByKeep === 0}
+                              onChange={(val) =>
+                                setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))
+                              }
+                            />
+                            {rowReward > 0 && (
+                              <span class="lsb-muted lsb-num">+{formatNumber(rowReward)}</span>
+                            )}
+                          </span>
                         </td>
                         <td>
-                          {summary ? (
-                            summary.floorPrice !== null ? (
-                              <span class={marketWarn ? 'lsb-pill warn' : 'lsb-muted'}>
-                                {summary.floorPrice} → 税后 {netFloor}
-                                {marketWarn && diff !== null
-                                  ? ` (+${diff} 建议上架)`
-                                  : diff !== null && diff > 0
-                                    ? ` (+${diff})`
-                                    : ''}
-                              </span>
-                            ) : (
-                              <span class="lsb-muted">市场无在售</span>
-                            )
+                          {isRowScanning ? (
+                            <span class="lsb-muted lsb-title-inline">
+                              <Spinner size={12} /> 比价中
+                            </span>
+                          ) : summary ? (
+                            <button
+                              type="button"
+                              class="lsb-link-btn"
+                              disabled={taskState.running || scanningId !== null}
+                              title="点击重新查询该称号市场地板价"
+                              onClick={() => void scanSingleSsr(item)}
+                            >
+                              {summary.floorPrice !== null ? (
+                                <span class={marketWarn ? 'lsb-pill warn lsb-num' : 'lsb-muted lsb-num'}>
+                                  {summary.floorPrice} → 税后 {netFloor}
+                                  {marketWarn && diff !== null
+                                    ? ` (+${diff} 建议上架)`
+                                    : diff !== null && diff > 0
+                                      ? ` (+${diff})`
+                                      : ''}
+                                </span>
+                              ) : (
+                                <span class="lsb-muted">市场无在售</span>
+                              )}
+                            </button>
                           ) : (
-                            <span class="lsb-muted">未比价</span>
+                            <button
+                              type="button"
+                              class="lsb-link-btn"
+                              disabled={taskState.running || scanningId !== null}
+                              title="点击单独比对该称号市场价"
+                              onClick={() => void scanSingleSsr(item)}
+                            >
+                              点击比价
+                            </button>
                           )}
                         </td>
                       </tr>
