@@ -1481,11 +1481,8 @@ table.lsb-table tr.dimmed {
 }
 .lsb-title-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.lsb-panel.size-wide .lsb-title-grid.dense {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 .lsb-title-tile {
   display: flex;
