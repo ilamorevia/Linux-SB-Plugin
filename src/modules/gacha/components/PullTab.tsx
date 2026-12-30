@@ -4,6 +4,7 @@ import { downloadTextFile, formatNumber } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
@@ -148,22 +149,16 @@ export function PullTab() {
           <div class="lsb-row-between">
             <div class="lsb-field">
               <label>百连次数</label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  value={config.pullBatches}
-                  disabled={taskState.running}
-                  style={{ width: '58px' }}
-                  onInput={(e) =>
-                    gachaStore.updateConfig({
-                      pullBatches: Math.max(1, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1),
-                    })
-                  }
-                />
-                <span class="lsb-input-unit-suffix">次</span>
-              </span>
+              <NumberStepper
+                value={config.pullBatches}
+                min={1}
+                max={1000}
+                step={1}
+                unit="次"
+                inputWidth="42px"
+                disabled={taskState.running}
+                onChange={(val) => gachaStore.updateConfig({ pullBatches: val })}
+              />
               <div class="lsb-preset-group">
                 {[1, 5, 10, 50].map((n) => (
                   <button
@@ -193,22 +188,15 @@ export function PullTab() {
             </div>
             <div class="lsb-field">
               <label>保底余额</label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={0}
-                  step={100}
-                  value={config.pullMinBalance}
-                  disabled={taskState.running}
-                  style={{ width: '74px' }}
-                  onInput={(e) =>
-                    gachaStore.updateConfig({
-                      pullMinBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
-                <span class="lsb-input-unit-suffix">积分</span>
-              </span>
+              <NumberStepper
+                value={config.pullMinBalance}
+                min={0}
+                step={800}
+                unit="积分"
+                inputWidth="60px"
+                disabled={taskState.running}
+                onChange={(val) => gachaStore.updateConfig({ pullMinBalance: val })}
+              />
             </div>
           </div>
 

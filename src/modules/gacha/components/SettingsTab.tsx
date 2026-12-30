@@ -7,6 +7,7 @@ import { downloadTextFile } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { gachaStore } from '../context';
 import {
@@ -924,22 +925,18 @@ export function SettingsTab() {
                           </span>
                         </div>
                       </div>
-                      <label class={`lsb-keep-pill ${keep > 0 ? 'has-value' : ''}`} title="设置保留数量">
-                        <span>留</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={9999}
-                          value={keep}
-                          disabled={taskState.running}
-                          onInput={(e) =>
-                            setTitleKeep(
-                              item.name,
-                              Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                            )
-                          }
-                        />
-                      </label>
+                      <NumberStepper
+                        size="xs"
+                        value={keep}
+                        min={0}
+                        max={9999}
+                        step={1}
+                        inputWidth="28px"
+                        highlight={keep > 0}
+                        disabled={taskState.running}
+                        title="设置保留数量"
+                        onChange={(val) => setTitleKeep(item.name, val)}
+                      />
                     </div>
                   );
                 })}
@@ -978,22 +975,18 @@ export function SettingsTab() {
                               </span>
                             </div>
                           </div>
-                          <label class={`lsb-keep-pill ${keep > 0 ? 'has-value' : ''}`} title="设置保留数量">
-                            <span>留</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={9999}
-                              value={keep}
-                              disabled={taskState.running}
-                              onInput={(e) =>
-                                setTitleKeep(
-                                  item.name,
-                                  Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                                )
-                              }
-                            />
-                          </label>
+                          <NumberStepper
+                            size="xs"
+                            value={keep}
+                            min={0}
+                            max={9999}
+                            step={1}
+                            inputWidth="28px"
+                            highlight={keep > 0}
+                            disabled={taskState.running}
+                            title="设置保留数量"
+                            onChange={(val) => setTitleKeep(item.name, val)}
+                          />
                         </div>
                       );
                     })}
@@ -1077,53 +1070,45 @@ export function SettingsTab() {
           <div class="lsb-form-grid">
             <div class="lsb-field">
               <label>宽度</label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={PANEL_MIN_WIDTH}
-                  max={1600}
-                  step={20}
-                  value={settings.panelDimensions.width}
-                  style={{ width: '68px' }}
-                  onInput={(e) => {
-                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                    if (!Number.isFinite(raw)) return;
-                    appRuntime.updateSettings({
-                      panelSize: 'custom',
-                      panelDimensions: {
-                        width: Math.max(PANEL_MIN_WIDTH, Math.min(1600, raw)),
-                        height: settings.panelDimensions.height,
-                      },
-                    });
-                  }}
-                />
-                <span class="lsb-input-unit-suffix">px</span>
-              </span>
+              <NumberStepper
+                size="sm"
+                value={settings.panelDimensions.width}
+                min={PANEL_MIN_WIDTH}
+                max={1600}
+                step={20}
+                unit="px"
+                inputWidth="46px"
+                onChange={(width) =>
+                  appRuntime.updateSettings({
+                    panelSize: 'custom',
+                    panelDimensions: {
+                      width,
+                      height: settings.panelDimensions.height,
+                    },
+                  })
+                }
+              />
             </div>
             <div class="lsb-field">
               <label>高度</label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={PANEL_MIN_HEIGHT}
-                  max={1400}
-                  step={20}
-                  value={settings.panelDimensions.height}
-                  style={{ width: '68px' }}
-                  onInput={(e) => {
-                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                    if (!Number.isFinite(raw)) return;
-                    appRuntime.updateSettings({
-                      panelSize: 'custom',
-                      panelDimensions: {
-                        width: settings.panelDimensions.width,
-                        height: Math.max(PANEL_MIN_HEIGHT, Math.min(1400, raw)),
-                      },
-                    });
-                  }}
-                />
-                <span class="lsb-input-unit-suffix">px</span>
-              </span>
+              <NumberStepper
+                size="sm"
+                value={settings.panelDimensions.height}
+                min={PANEL_MIN_HEIGHT}
+                max={1400}
+                step={20}
+                unit="px"
+                inputWidth="46px"
+                onChange={(height) =>
+                  appRuntime.updateSettings({
+                    panelSize: 'custom',
+                    panelDimensions: {
+                      width: settings.panelDimensions.width,
+                      height,
+                    },
+                  })
+                }
+              />
             </div>
           </div>
         </div>
@@ -1135,82 +1120,70 @@ export function SettingsTab() {
           <div class="lsb-form-grid">
             <div class="lsb-field">
               <label>读请求</label>
-              <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={100}
-                    max={10000}
-                    step={100}
-                    value={settings.readDelay.min}
-                    style={{ width: '54px' }}
-                    onInput={(e) => {
-                      const min = Math.max(100, Number.parseInt((e.target as HTMLInputElement).value, 10) || 400);
-                      appRuntime.updateSettings({
-                        readDelay: { min, max: Math.max(min, settings.readDelay.max) },
-                      });
-                    }}
-                  />
-                  <span class="lsb-input-unit-suffix">ms</span>
-                </span>
+              <div class="lsb-row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
+                <NumberStepper
+                  size="sm"
+                  value={settings.readDelay.min}
+                  min={100}
+                  max={10000}
+                  step={100}
+                  unit="ms"
+                  inputWidth="38px"
+                  onChange={(min) =>
+                    appRuntime.updateSettings({
+                      readDelay: { min, max: Math.max(min, settings.readDelay.max) },
+                    })
+                  }
+                />
                 <span class="lsb-muted">~</span>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={100}
-                    max={10000}
-                    step={100}
-                    value={settings.readDelay.max}
-                    style={{ width: '54px' }}
-                    onInput={(e) => {
-                      const max = Math.max(settings.readDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 800);
-                      appRuntime.updateSettings({
-                        readDelay: { min: settings.readDelay.min, max },
-                      });
-                    }}
-                  />
-                  <span class="lsb-input-unit-suffix">ms</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={settings.readDelay.max}
+                  min={settings.readDelay.min}
+                  max={10000}
+                  step={100}
+                  unit="ms"
+                  inputWidth="38px"
+                  onChange={(max) =>
+                    appRuntime.updateSettings({
+                      readDelay: { min: settings.readDelay.min, max },
+                    })
+                  }
+                />
               </div>
             </div>
             <div class="lsb-field">
               <label>写请求</label>
-              <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={200}
-                    max={20000}
-                    step={100}
-                    value={settings.writeDelay.min}
-                    style={{ width: '54px' }}
-                    onInput={(e) => {
-                      const min = Math.max(200, Number.parseInt((e.target as HTMLInputElement).value, 10) || 900);
-                      appRuntime.updateSettings({
-                        writeDelay: { min, max: Math.max(min, settings.writeDelay.max) },
-                      });
-                    }}
-                  />
-                  <span class="lsb-input-unit-suffix">ms</span>
-                </span>
+              <div class="lsb-row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
+                <NumberStepper
+                  size="sm"
+                  value={settings.writeDelay.min}
+                  min={200}
+                  max={20000}
+                  step={100}
+                  unit="ms"
+                  inputWidth="38px"
+                  onChange={(min) =>
+                    appRuntime.updateSettings({
+                      writeDelay: { min, max: Math.max(min, settings.writeDelay.max) },
+                    })
+                  }
+                />
                 <span class="lsb-muted">~</span>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={200}
-                    max={20000}
-                    step={100}
-                    value={settings.writeDelay.max}
-                    style={{ width: '54px' }}
-                    onInput={(e) => {
-                      const max = Math.max(settings.writeDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1600);
-                      appRuntime.updateSettings({
-                        writeDelay: { min: settings.writeDelay.min, max },
-                      });
-                    }}
-                  />
-                  <span class="lsb-input-unit-suffix">ms</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={settings.writeDelay.max}
+                  min={settings.writeDelay.min}
+                  max={20000}
+                  step={100}
+                  unit="ms"
+                  inputWidth="38px"
+                  onChange={(max) =>
+                    appRuntime.updateSettings({
+                      writeDelay: { min: settings.writeDelay.min, max },
+                    })
+                  }
+                />
               </div>
             </div>
           </div>

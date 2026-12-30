@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { isAutoMonitorHeldByOtherTab } from '../autoMonitor';
 import { gachaStore } from '../context';
 import { groupActiveListingsByTargets } from '../logic';
@@ -107,142 +108,106 @@ export function AutoMarketPanel() {
             <div class="lsb-form-grid">
               <div class="lsb-field">
                 <label>轮询间隔</label>
-                <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
-                  <span class="lsb-input-unit">
-                    <input
-                      type="number"
-                      min={5}
-                      max={600}
-                      value={autoCfg.intervalMinSec}
-                      style={{ width: '48px' }}
-                      onInput={(e) => {
-                        const min = Math.max(5, Number.parseInt((e.target as HTMLInputElement).value, 10) || 15);
-                        gachaStore.updateAutoMarket({
-                          intervalMinSec: min,
-                          intervalMaxSec: Math.max(min, autoCfg.intervalMaxSec),
-                        });
-                      }}
-                    />
-                    <span class="lsb-input-unit-suffix">s</span>
-                  </span>
+                <div class="lsb-row" style={{ gap: '4px', flexWrap: 'nowrap' }}>
+                  <NumberStepper
+                    size="sm"
+                    value={autoCfg.intervalMinSec}
+                    min={5}
+                    max={600}
+                    step={5}
+                    unit="s"
+                    inputWidth="32px"
+                    onChange={(min) =>
+                      gachaStore.updateAutoMarket({
+                        intervalMinSec: min,
+                        intervalMaxSec: Math.max(min, autoCfg.intervalMaxSec),
+                      })
+                    }
+                  />
                   <span class="lsb-muted">~</span>
-                  <span class="lsb-input-unit">
-                    <input
-                      type="number"
-                      min={5}
-                      max={600}
-                      value={autoCfg.intervalMaxSec}
-                      style={{ width: '48px' }}
-                      onInput={(e) => {
-                        const max = Math.max(
-                          autoCfg.intervalMinSec,
-                          Number.parseInt((e.target as HTMLInputElement).value, 10) || 30,
-                        );
-                        gachaStore.updateAutoMarket({ intervalMaxSec: max });
-                      }}
-                    />
-                    <span class="lsb-input-unit-suffix">s</span>
-                  </span>
+                  <NumberStepper
+                    size="sm"
+                    value={autoCfg.intervalMaxSec}
+                    min={autoCfg.intervalMinSec}
+                    max={600}
+                    step={5}
+                    unit="s"
+                    inputWidth="32px"
+                    onChange={(max) => gachaStore.updateAutoMarket({ intervalMaxSec: max })}
+                  />
                 </div>
               </div>
               <div class="lsb-field">
                 <label>压价 Δ</label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    max={1000}
-                    value={autoCfg.repriceDelta}
-                    style={{ width: '64px' }}
-                    onInput={(e) =>
-                      gachaStore.updateAutoMarket({
-                        repriceDelta: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">积分</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={autoCfg.repriceDelta}
+                  min={0}
+                  max={1000}
+                  step={1}
+                  unit="积分"
+                  inputWidth="42px"
+                  onChange={(val) => gachaStore.updateAutoMarket({ repriceDelta: val })}
+                />
               </div>
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>忽略孤单量</span>
                   <HelpTip text="忽略最前累计数量少于该值的低价孤单（防钓鱼单），0 表示不忽略。" />
                 </label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    max={500}
-                    value={autoCfg.ignoreSmallQty}
-                    style={{ width: '64px' }}
-                    onInput={(e) =>
-                      gachaStore.updateAutoMarket({
-                        ignoreSmallQty: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">个</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={autoCfg.ignoreSmallQty}
+                  min={0}
+                  max={500}
+                  step={1}
+                  unit="个"
+                  inputWidth="42px"
+                  onChange={(val) => gachaStore.updateAutoMarket({ ignoreSmallQty: val })}
+                />
               </div>
               <div class="lsb-field">
                 <label>调价冷却</label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    max={3600}
-                    value={autoCfg.repriceCooldownSec}
-                    style={{ width: '64px' }}
-                    onInput={(e) =>
-                      gachaStore.updateAutoMarket({
-                        repriceCooldownSec: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">秒</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={autoCfg.repriceCooldownSec}
+                  min={0}
+                  max={3600}
+                  step={10}
+                  unit="秒"
+                  inputWidth="42px"
+                  onChange={(val) => gachaStore.updateAutoMarket({ repriceCooldownSec: val })}
+                />
               </div>
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>积分保底余额</span>
                   <HelpTip text="账户余额低于此值时停止抄底买入。" />
                 </label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={autoCfg.minBalance}
-                    style={{ width: '78px' }}
-                    onInput={(e) =>
-                      gachaStore.updateAutoMarket({
-                        minBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">积分</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={autoCfg.minBalance}
+                  min={0}
+                  step={500}
+                  unit="积分"
+                  inputWidth="56px"
+                  onChange={(val) => gachaStore.updateAutoMarket({ minBalance: val })}
+                />
               </div>
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>本次买入预算上限</span>
                   <HelpTip text="本次启动自动盯盘最多消耗的积分上限，0 表示不限。" />
                 </label>
-                <span class="lsb-input-unit">
-                  <input
-                    type="number"
-                    min={0}
-                    step={500}
-                    value={autoCfg.sessionBuyBudget}
-                    style={{ width: '78px' }}
-                    onInput={(e) =>
-                      gachaStore.updateAutoMarket({
-                        sessionBuyBudget: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
-                  />
-                  <span class="lsb-input-unit-suffix">积分</span>
-                </span>
+                <NumberStepper
+                  size="sm"
+                  value={autoCfg.sessionBuyBudget}
+                  min={0}
+                  step={500}
+                  unit="积分"
+                  inputWidth="56px"
+                  onChange={(val) => gachaStore.updateAutoMarket({ sessionBuyBudget: val })}
+                />
               </div>
             </div>
 
@@ -290,9 +255,9 @@ export function AutoMarketPanel() {
               <tr>
                 <th style={{ width: '56px' }}>开关</th>
                 <th>称号与实时通道</th>
-                <th style={{ width: '94px' }}>调价底板价</th>
-                <th style={{ width: '94px' }}>抄底买入价</th>
-                <th style={{ width: '84px' }}>最大抄底数</th>
+                <th style={{ width: '104px' }}>调价底板价</th>
+                <th style={{ width: '104px' }}>抄底买入价</th>
+                <th style={{ width: '92px' }}>最大抄底数</th>
               </tr>
             </thead>
             <tbody>
@@ -365,53 +330,44 @@ export function AutoMarketPanel() {
                       </div>
                     </td>
                     <td>
-                      <input
-                        type="number"
-                        min={0}
-                        max={MARKET_MAX_PRICE}
+                      <NumberStepper
+                        size="xs"
                         value={rule.floorPrice}
-                        placeholder="0=不调"
-                        style={{ width: '78px' }}
-                        onInput={(e) =>
-                          gachaStore.updateAutoMarketRule(t.name, {
-                            floorPrice: Math.max(
-                              0,
-                              Math.min(MARKET_MAX_PRICE, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                            ),
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
                         min={0}
                         max={MARKET_MAX_PRICE}
-                        value={rule.buyMaxPrice}
-                        placeholder="0=不买"
-                        style={{ width: '78px' }}
-                        onInput={(e) =>
-                          gachaStore.updateAutoMarketRule(t.name, {
-                            buyMaxPrice: Math.max(
-                              0,
-                              Math.min(MARKET_MAX_PRICE, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                            ),
-                          })
+                        step={5}
+                        inputWidth="44px"
+                        highlight={rule.floorPrice > 0}
+                        onChange={(val) =>
+                          gachaStore.updateAutoMarketRule(t.name, { floorPrice: val })
                         }
                       />
                     </td>
                     <td>
-                      <input
-                        type="number"
+                      <NumberStepper
+                        size="xs"
+                        value={rule.buyMaxPrice}
+                        min={0}
+                        max={MARKET_MAX_PRICE}
+                        step={5}
+                        inputWidth="44px"
+                        highlight={rule.buyMaxPrice > 0}
+                        onChange={(val) =>
+                          gachaStore.updateAutoMarketRule(t.name, { buyMaxPrice: val })
+                        }
+                      />
+                    </td>
+                    <td>
+                      <NumberStepper
+                        size="xs"
+                        value={rule.maxBuyQty}
                         min={0}
                         max={9999}
-                        value={rule.maxBuyQty}
-                        placeholder="0=不限"
-                        style={{ width: '68px' }}
-                        onInput={(e) =>
-                          gachaStore.updateAutoMarketRule(t.name, {
-                            maxBuyQty: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                          })
+                        step={1}
+                        inputWidth="34px"
+                        highlight={rule.maxBuyQty > 0}
+                        onChange={(val) =>
+                          gachaStore.updateAutoMarketRule(t.name, { maxBuyQty: val })
                         }
                       />
                     </td>

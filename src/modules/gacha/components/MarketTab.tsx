@@ -4,6 +4,7 @@ import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/
 import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import {
   isAutoMonitorHeldByOtherTab,
@@ -876,22 +877,19 @@ export function MarketTab() {
                 </div>
                 <div class="lsb-field">
                   <label>Δ</label>
-                  <input
-                    type="number"
+                  <NumberStepper
+                    size="sm"
+                    value={config.marketPriceDelta}
                     min={0}
                     max={10000}
-                    value={config.marketPriceDelta}
+                    step={1}
+                    inputWidth="38px"
                     disabled={
                       taskState.running ||
                       config.marketPricingStrategy === 'manual' ||
                       config.marketPricingStrategy === 'floor_match'
                     }
-                    style={{ width: '62px' }}
-                    onInput={(e) =>
-                      gachaStore.updateConfig({
-                        marketPriceDelta: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                      })
-                    }
+                    onChange={(val) => gachaStore.updateConfig({ marketPriceDelta: val })}
                   />
                 </div>
                 <div class="lsb-field">
@@ -954,8 +952,8 @@ export function MarketTab() {
                       </th>
                       <th>称号</th>
                       <th>近 3 档地板行情</th>
-                      <th style={{ width: '92px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
-                      <th style={{ width: '132px' }}>自动单价</th>
+                      <th style={{ width: '108px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
+                      <th style={{ width: '148px' }}>自动单价</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1082,18 +1080,15 @@ export function MarketTab() {
                             </td>
                             <td class="align-top">
                               <div class="lsb-cell-stack">
-                                <input
-                                  type="number"
+                                <NumberStepper
+                                  size="sm"
+                                  value={draft.quantity}
                                   min={0}
                                   max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
-                                  value={draft.quantity}
+                                  step={1}
+                                  inputWidth="38px"
                                   disabled={taskState.running || item.sellable <= 0}
-                                  style={{ width: '68px' }}
-                                  onInput={(e) => {
-                                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                                    const val = Number.isFinite(raw)
-                                      ? Math.max(0, Math.min(Math.min(item.sellable, MARKET_MAX_QUANTITY), raw))
-                                      : 0;
+                                  onChange={(val) => {
                                     const nextEff = val + (willRelist ? item.activeRemaining : 0);
                                     setDrafts((prev) => ({
                                       ...prev,
@@ -1116,32 +1111,27 @@ export function MarketTab() {
                             <td class="align-top">
                               <div class="lsb-cell-stack">
                                 <div class="lsb-inline-input-group">
-                                  <input
-                                    type="number"
+                                  <NumberStepper
+                                    size="sm"
+                                    value={draft.unitPrice}
                                     min={1}
                                     max={MARKET_MAX_PRICE}
-                                    value={draft.unitPrice ?? ''}
+                                    step={1}
                                     placeholder="待扫盘"
+                                    inputWidth="48px"
                                     disabled={taskState.running}
-                                    style={{ width: '78px' }}
-                                    onInput={(e) => {
-                                      const rawStr = (e.target as HTMLInputElement).value.trim();
-                                      if (!rawStr) {
-                                        setDrafts((prev) => ({
-                                          ...prev,
-                                          [item.name]: { ...draft, unitPrice: null, manualPrice: true },
-                                        }));
-                                        return;
-                                      }
-                                      const val = Math.max(
-                                        1,
-                                        Math.min(MARKET_MAX_PRICE, Number.parseInt(rawStr, 10) || 1),
-                                      );
+                                    onClear={() =>
+                                      setDrafts((prev) => ({
+                                        ...prev,
+                                        [item.name]: { ...draft, unitPrice: null, manualPrice: true },
+                                      }))
+                                    }
+                                    onChange={(val) =>
                                       setDrafts((prev) => ({
                                         ...prev,
                                         [item.name]: { ...draft, unitPrice: val, manualPrice: true },
-                                      }));
-                                    }}
+                                      }))
+                                    }
                                   />
                                   {draft.manualPrice && (
                                     <button

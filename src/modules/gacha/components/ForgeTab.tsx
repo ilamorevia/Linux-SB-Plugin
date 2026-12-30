@@ -4,6 +4,7 @@ import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils'
 import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
@@ -250,23 +251,19 @@ export function ForgeTab() {
                 <span>其余称号保底保留数</span>
                 <HelpTip text="已佩戴称号自动保留 1 个，站内已锁定称号自动排除。" />
               </label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={config.forgeKeepCount}
-                  disabled={taskState.running}
-                  style={{ width: '64px' }}
-                  onInput={(e) => {
-                    gachaStore.updateConfig({
-                      forgeKeepCount: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    });
-                    setPreviewPlans(null);
-                  }}
-                />
-                <span class="lsb-input-unit-suffix">个</span>
-              </span>
+              <NumberStepper
+                value={config.forgeKeepCount}
+                min={0}
+                max={9999}
+                step={1}
+                unit="个"
+                inputWidth="46px"
+                disabled={taskState.running}
+                onChange={(val) => {
+                  gachaStore.updateConfig({ forgeKeepCount: val });
+                  setPreviewPlans(null);
+                }}
+              />
             </div>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { formatNumber, TaskAbortedError } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
+import { NumberStepper } from '../../../ui/NumberStepper';
 import { gachaStore } from '../context';
 import {
   buildRecyclePlan,
@@ -196,26 +197,16 @@ export function RecycleTab() {
                 <span>市场差价提示</span>
                 <HelpTip text="当「市场税后地板价 − 今日回收价 ≥ 设定值」时提示建议上架；设为 0 表示只要高于即提示。" />
               </label>
-              <span class="lsb-input-unit">
-                <input
-                  type="number"
-                  min={0}
-                  max={100000}
-                  step={5}
-                  value={config.recycleMarketWarnDiff}
-                  disabled={taskState.running}
-                  style={{ width: '68px' }}
-                  onInput={(e) =>
-                    gachaStore.updateConfig({
-                      recycleMarketWarnDiff: Math.max(
-                        0,
-                        Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                      ),
-                    })
-                  }
-                />
-                <span class="lsb-input-unit-suffix">积分</span>
-              </span>
+              <NumberStepper
+                value={config.recycleMarketWarnDiff}
+                min={0}
+                max={100000}
+                step={5}
+                unit="积分"
+                inputWidth="54px"
+                disabled={taskState.running}
+                onChange={(val) => gachaStore.updateConfig({ recycleMarketWarnDiff: val })}
+              />
             </div>
             <span class="lsb-pill neutral lsb-num">
               {config.recycleMarketWarnDiff === 0
@@ -245,7 +236,7 @@ export function RecycleTab() {
                   </th>
                   <th>SSR 称号</th>
                   <th>拥有 / 可收 / 保留</th>
-                  <th style={{ width: '88px' }}>本次回收</th>
+                  <th style={{ width: '112px' }}>本次回收</th>
                   <th>市场税后地板</th>
                 </tr>
               </thead>
@@ -290,20 +281,17 @@ export function RecycleTab() {
                           {item.owned} / {item.available} / <strong>留 {keep}</strong>
                         </td>
                         <td>
-                          <input
-                            type="number"
+                          <NumberStepper
+                            size="sm"
+                            value={qty}
                             min={0}
                             max={item.available}
-                            value={qty}
+                            step={1}
+                            inputWidth="40px"
                             disabled={!checked || taskState.running}
-                            style={{ width: '68px' }}
-                            onInput={(e) => {
-                              const val = Math.max(
-                                0,
-                                Math.min(item.available, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                              );
-                              setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }));
-                            }}
+                            onChange={(val) =>
+                              setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))
+                            }
                           />
                         </td>
                         <td>
