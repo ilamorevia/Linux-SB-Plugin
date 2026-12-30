@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { ExportMenuButton } from '../../../ui/ExportMenuButton';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { NumberStepper } from '../../../ui/NumberStepper';
@@ -228,42 +229,40 @@ export function PullTab() {
                 ]}
                 onChange={setStatsView}
               />
-              <button
-                class="lsb-btn sm ghost"
-                onClick={() =>
+              <ExportMenuButton
+                onExportJson={() => {
                   downloadTextFile(
                     `linux-sb-gacha-stats-${statsView}.json`,
                     JSON.stringify(stats, null, 2),
                     'application/json;charset=utf-8',
-                  )
-                }
-              >
-                JSON
-              </button>
-              <button
-                class="lsb-btn sm ghost"
-                onClick={() =>
+                  );
+                  appRuntime.log('success', '抽取', `已导出${statsView === 'session' ? '本次任务' : '历史累计'}抽卡统计 JSON`);
+                }}
+                onExportCsv={() => {
                   downloadTextFile(
                     `linux-sb-gacha-stats-${statsView}.csv`,
                     exportPullStatsToCsv(stats),
                     'text/csv;charset=utf-8',
-                  )
-                }
-              >
-                CSV
-              </button>
-              {statsView === 'history' && (
-                <button
-                  class="lsb-btn sm danger-soft"
-                  onClick={() => {
-                    if (window.confirm('确定清空本地保存的历史抽卡统计吗？')) {
-                      gachaStore.resetHistoryStats();
+                  );
+                  appRuntime.log('success', '抽取', `已导出${statsView === 'session' ? '本次任务' : '历史累计'}抽卡统计 CSV`);
+                }}
+              />
+              <button
+                class="lsb-btn sm danger-soft"
+                onClick={() => {
+                  if (statsView === 'session') {
+                    if (window.confirm('确定清除本次任务的抽卡统计吗？')) {
+                      gachaStore.resetSessionStats();
+                      appRuntime.log('info', '抽取', '已清除本次任务抽卡统计');
                     }
-                  }}
-                >
-                  清空
-                </button>
-              )}
+                  } else if (window.confirm('确定清除本地保存的历史抽卡统计吗？')) {
+                    gachaStore.resetHistoryStats();
+                    appRuntime.log('info', '抽取', '已清除本地历史抽卡统计');
+                  }
+                }}
+              >
+                清除
+              </button>
             </div>
           </div>
 

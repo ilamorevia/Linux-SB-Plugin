@@ -1097,6 +1097,50 @@ select:disabled {
   color: var(--lsb-text);
 }
 
+/* Compact Popover Menu (Export JSON / CSV) */
+.lsb-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.lsb-menu-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 40;
+  min-width: 108px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--lsb-surface-solid);
+  border: 0.5px solid var(--lsb-separator);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18), var(--lsb-inner-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top right;
+  animation: lsb-tip-pop-bottom 160ms var(--lsb-ease-spring);
+}
+.lsb-menu-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--lsb-text);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  transition: background var(--lsb-dur-micro) ease, color var(--lsb-dur-micro) ease;
+}
+.lsb-menu-item:hover {
+  background: var(--lsb-accent-soft);
+  color: var(--lsb-accent);
+}
+
 /* Soft Alerts — Entrance & Danger Micro-Shake (Exaggeration) */
 .lsb-alert {
   padding: 8px 11px;

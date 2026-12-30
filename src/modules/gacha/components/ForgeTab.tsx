@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { ExportMenuButton } from '../../../ui/ExportMenuButton';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { NumberStepper } from '../../../ui/NumberStepper';
@@ -347,39 +348,34 @@ export function ForgeTab() {
           <div class="lsb-card-title">
             <span>熔炼历史概率统计</span>
             <div class="lsb-row">
-              <button
-                class="lsb-btn sm ghost"
-                onClick={() =>
+              <ExportMenuButton
+                onExportJson={() => {
                   downloadTextFile(
                     `linux-sb-forge-stats-${new Date().toISOString().slice(0, 10)}.json`,
                     JSON.stringify(forgeStats, null, 2),
                     'application/json;charset=utf-8',
-                  )
-                }
-              >
-                JSON
-              </button>
-              <button
-                class="lsb-btn sm ghost"
-                onClick={() =>
+                  );
+                  appRuntime.log('success', '熔炼', '已导出熔炼历史概率统计 JSON');
+                }}
+                onExportCsv={() => {
                   downloadTextFile(
                     `linux-sb-forge-stats-${new Date().toISOString().slice(0, 10)}.csv`,
                     exportForgeStatsToCsv(forgeStats),
                     'text/csv;charset=utf-8',
-                  )
-                }
-              >
-                CSV
-              </button>
+                  );
+                  appRuntime.log('success', '熔炼', '已导出熔炼历史概率统计 CSV');
+                }}
+              />
               <button
                 class="lsb-btn sm danger-soft"
                 onClick={() => {
-                  if (window.confirm('确定清空本地保存的所有熔炼历史概率统计吗？')) {
+                  if (window.confirm('确定清除本地保存的所有熔炼历史概率统计吗？')) {
                     gachaStore.resetForgeStats();
+                    appRuntime.log('info', '熔炼', '已清除本地熔炼历史统计');
                   }
                 }}
               >
-                清空
+                清除
               </button>
             </div>
           </div>
