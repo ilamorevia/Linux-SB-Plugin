@@ -35,6 +35,7 @@ import {
   splitPublishQuantity,
   suggestListingPrice,
   summarizeMarketOrders,
+  summarizeOwnActiveListings,
   summarizePullStats,
   summarizeTitleMarket,
 } from '../src/modules/gacha/logic';
@@ -847,5 +848,46 @@ describe('recycle & market pricing logic', () => {
     // warnDiff = 0: only <= todayPrice (diff <= 0) is checked, diff > 0 is unchecked
     const strict = computeRecycleSelectionFromMarket(items, ['氪金大佬'], summaries, 222, 0);
     expect(strict.selected).toEqual(['全站偶像']);
+  });
+
+  it('summarizes own active listings against competitor floor and supports keep_active pricing', () => {
+    const optimal = summarizeOwnActiveListings(
+      [{ unitPrice: 2299, remaining: 8 }],
+      2300,
+    );
+    expect(optimal.isOptimal).toBe(true);
+    expect(optimal.isUndercut).toBe(false);
+    expect(optimal.priceLabel).toBe('@2,299');
+
+    const undercutMulti = summarizeOwnActiveListings(
+      [
+        { unitPrice: 2350, remaining: 5 },
+        { unitPrice: 2299, remaining: 3 },
+      ],
+      2300,
+    );
+    expect(undercutMulti.isOptimal).toBe(false);
+    expect(undercutMulti.isUndercut).toBe(true);
+    expect(undercutMulti.undercutDiff).toBe(50);
+    expect(undercutMulti.priceLabel).toBe('@2,299~2,350');
+    expect(undercutMulti.detailText).toBe('2,299 × 3、2,350 × 5');
+
+    const summary = {
+      name: '富可敌国',
+      icon: '💰',
+      rarity: 'ssr' as const,
+      floorPrice: 2300,
+      secondPrice: 2474,
+      netFloorPrice: 2231,
+      totalRemaining: 7,
+      totalListings: 3,
+      levels: [],
+      scannedAt: 1,
+      recycleDiff: null,
+    };
+    // keep_active keeps own active price when present, and falls back to floor - delta when absent
+    expect(computeAutoListingPrice(summary, 'keep_active', 1, 2299)).toBe(2299);
+    expect(computeAutoListingPrice(summary, 'keep_active', 1, null)).toBe(2299);
+    expect(computeAutoListingPrice(summary, 'keep_active', 5, null)).toBe(2295);
   });
 });

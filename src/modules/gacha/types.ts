@@ -365,7 +365,12 @@ export interface MarketOrdersPageData {
   orders: MarketOrderRecord[];
 }
 
-export type MarketPricingStrategy = 'manual' | 'floor_minus' | 'floor_match' | 'second_minus';
+export type MarketPricingStrategy =
+  | 'manual'
+  | 'floor_minus'
+  | 'floor_match'
+  | 'second_minus'
+  | 'keep_active';
 
 export interface PublishDraftItem {
   titleId: number;

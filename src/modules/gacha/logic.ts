@@ -839,13 +839,90 @@ export function summarizeTitleMarket(
   };
 }
 
+export interface OwnActiveListingSummary {
+  count: number;
+  totalRemaining: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+  isUndercut: boolean;
+  undercutDiff: number | null;
+  isOptimal: boolean;
+  priceLabel: string;
+  detailText: string;
+}
+
+export function summarizeOwnActiveListings(
+  activeListings: ReadonlyArray<Pick<MyListing, 'unitPrice' | 'remaining'>>,
+  marketFloorPrice: number | null,
+): OwnActiveListingSummary {
+  if (activeListings.length === 0) {
+    return {
+      count: 0,
+      totalRemaining: 0,
+      minPrice: null,
+      maxPrice: null,
+      isUndercut: false,
+      undercutDiff: null,
+      isOptimal: false,
+      priceLabel: '',
+      detailText: '',
+    };
+  }
+
+  const byPrice = new Map<number, number>();
+  let totalRemaining = 0;
+  for (const l of activeListings) {
+    totalRemaining += l.remaining;
+    byPrice.set(l.unitPrice, (byPrice.get(l.unitPrice) ?? 0) + l.remaining);
+  }
+  const sortedPrices = Array.from(byPrice.keys()).sort((a, b) => a - b);
+  const minPrice = sortedPrices[0];
+  const maxPrice = sortedPrices[sortedPrices.length - 1];
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  const priceLabel =
+    minPrice === maxPrice ? `@${fmt(minPrice)}` : `@${fmt(minPrice)}~${fmt(maxPrice)}`;
+  const detailText = sortedPrices
+    .map((p) => `${fmt(p)} × ${fmt(byPrice.get(p) ?? 0)}`)
+    .join('、');
+
+  const isUndercut = marketFloorPrice !== null && maxPrice > marketFloorPrice;
+  const undercutDiff =
+    isUndercut && marketFloorPrice !== null
+      ? minPrice > marketFloorPrice
+        ? minPrice - marketFloorPrice
+        : maxPrice - marketFloorPrice
+      : null;
+  const isOptimal = marketFloorPrice !== null && maxPrice <= marketFloorPrice;
+
+  return {
+    count: activeListings.length,
+    totalRemaining,
+    minPrice,
+    maxPrice,
+    isUndercut,
+    undercutDiff,
+    isOptimal,
+    priceLabel,
+    detailText,
+  };
+}
+
 export function computeAutoListingPrice(
   summary: TitleMarketSummary | undefined,
   strategy: MarketPricingStrategy,
   delta: number,
+  ownActiveMinPrice?: number | null,
 ): number | null {
-  if (!summary || summary.floorPrice === null || strategy === 'manual') return null;
+  if (strategy === 'manual') return null;
   const safeDelta = Math.max(0, Math.floor(delta));
+  if (strategy === 'keep_active') {
+    if (ownActiveMinPrice !== undefined && ownActiveMinPrice !== null && ownActiveMinPrice > 0) {
+      return Math.max(1, Math.min(MARKET_MAX_PRICE, Math.round(ownActiveMinPrice)));
+    }
+    if (!summary || summary.floorPrice === null) return null;
+    return Math.max(1, Math.min(MARKET_MAX_PRICE, summary.floorPrice - safeDelta));
+  }
+  if (!summary || summary.floorPrice === null) return null;
   switch (strategy) {
     case 'floor_minus':
       return Math.max(1, Math.min(MARKET_MAX_PRICE, summary.floorPrice - safeDelta));

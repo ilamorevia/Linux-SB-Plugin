@@ -28,6 +28,7 @@ import {
   isMarketPublishableTitle,
   splitPublishQuantity,
   summarizeMarketOrders,
+  summarizeOwnActiveListings,
 } from '../logic';
 import {
   AUTO_MONITOR_TITLES,
@@ -125,7 +126,11 @@ function buildDrafts(
     const keep = getSsrKeepCount(ssrKeepCounts, item.name, 0);
     const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
     const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
-    const autoPrice = computeAutoListingPrice(summary, strategy, delta);
+    const ownMinPrice =
+      item.activeListings.length > 0
+        ? Math.min(...item.activeListings.map((l) => l.unitPrice))
+        : null;
+    const autoPrice = computeAutoListingPrice(summary, strategy, delta, ownMinPrice);
 
     const quantity = old?.manualQty ? Math.max(0, Math.min(maxBagQty, old.quantity)) : defaultQty;
     const effectiveQty = quantity + (updateRelistMode ? item.activeRemaining : 0);
@@ -199,7 +204,6 @@ export function MarketTab() {
   const publishCandidates = buildPublishCandidates(publishable, myListings, updateRelistMode);
   const ordersState = gachaStore.getMarketOrdersState();
   const summaries = gachaStore.getMarketSummaries();
-  const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
 
   // Keep auto-calculated prices & auto-calculated quantities synced whenever market summaries,
   // pricing strategy/delta, update-relist mode, or per-SSR keep counts change.
@@ -207,7 +211,8 @@ export function MarketTab() {
   const summarySignature = publishCandidates
     .map((p) => {
       const s = summaries[`${p.rarity}:${p.name}`] ?? summaries[p.name];
-      return `${p.name}:${p.sellable}:${p.activeRemaining}:${s?.floorPrice ?? ''}:${s?.secondPrice ?? ''}`;
+      const ownPrices = p.activeListings.map((l) => l.unitPrice).join(',');
+      return `${p.name}:${p.sellable}:${p.activeRemaining}:${ownPrices}:${s?.floorPrice ?? ''}:${s?.secondPrice ?? ''}`;
     })
     .join('|');
 
@@ -240,15 +245,6 @@ export function MarketTab() {
       gachaStore.setMarketMineData(data.publishable, data.myListings);
       if (data.balance !== null) gachaStore.setBalance(data.balance);
       setConfirmOpen(false);
-
-      if (gachaStore.getTodayRecyclePrice() === null) {
-        try {
-          const rec = await gachaStore.service.fetchRecycleCenter();
-          gachaStore.setRecycleData(rec.todayPrice, rec.items);
-        } catch {
-          // non-blocking
-        }
-      }
       const activeOnly = data.myListings.filter((l) => l.isActive);
       const activeRemaining = activeOnly.reduce((s, l) => s + l.remaining, 0);
       const eligibleCount = data.publishable.filter((p) => isMarketPublishableTitle(p)).length;
@@ -368,6 +364,7 @@ export function MarketTab() {
   const scanTargets = async (
     targets: Array<{ titleId?: number; name: string; icon: string; rarity: Rarity }>,
     label: string,
+    autoSelectUndercut = false,
   ) => {
     if (targets.length === 0) {
       appRuntime.log('warn', '交易', '没有可扫描的目标称号');
@@ -375,26 +372,63 @@ export function MarketTab() {
     }
     const controller = appRuntime.beginTask(label, targets.length);
     try {
-      let recyclePrice = gachaStore.getTodayRecyclePrice();
-      if (recyclePrice === null && targets.some((t) => t.rarity === 'ssr')) {
-        const rec = await gachaStore.service.fetchRecycleCenter(controller);
-        recyclePrice = rec.todayPrice;
-        gachaStore.setRecycleData(rec.todayPrice, rec.items);
-      }
-
+      const scannedMap: Record<string, TitleMarketSummary> = { ...gachaStore.getMarketSummaries() };
       for (let i = 0; i < targets.length; i++) {
         await controller.checkpoint();
         const t = targets[i];
         appRuntime.setTaskProgress(i, targets.length, `扫描行情：${t.name} (${RARITY_LABELS[t.rarity]})`);
         const summary = await gachaStore.service.scanTitleMarket(t, {
-          todayRecyclePrice: recyclePrice,
+          todayRecyclePrice: null,
           maxPages: 2,
           controller,
         });
         gachaStore.setMarketSummary(summary);
+        scannedMap[`${t.rarity}:${t.name}`] = summary;
+        scannedMap[t.name] = summary;
         appRuntime.setTaskProgress(i + 1, targets.length);
       }
-      appRuntime.log('success', '交易', `完成 ${targets.length} 种称号行情扫描，单价已自动填入`);
+
+      if (autoSelectUndercut && updateRelistMode) {
+        let undercutChecked = 0;
+        let optimalSkipped = 0;
+        setDrafts((prev) => {
+          const next = { ...prev };
+          for (const item of publishCandidates) {
+            if (item.activeListings.length === 0) continue;
+            const summary = scannedMap[`${item.rarity}:${item.name}`] ?? scannedMap[item.name];
+            if (!summary || summary.floorPrice === null) continue;
+            const own = summarizeOwnActiveListings(item.activeListings, summary.floorPrice);
+            const old = next[item.name];
+            if (!old) continue;
+            const autoPrice = old.manualPrice
+              ? old.unitPrice
+              : computeAutoListingPrice(
+                  summary,
+                  config.marketPricingStrategy,
+                  config.marketPriceDelta,
+                  own.minPrice,
+                ) ?? old.unitPrice;
+            if (own.isUndercut) {
+              next[item.name] = { ...old, selected: true, unitPrice: autoPrice };
+              undercutChecked += 1;
+            } else if (own.isOptimal && old.quantity <= 0) {
+              if (old.selected) optimalSkipped += 1;
+              next[item.name] = { ...old, selected: false, unitPrice: autoPrice };
+            }
+          }
+          return next;
+        });
+        const notes: string[] = [];
+        if (undercutChecked > 0) notes.push(`自动勾选被压价 ${undercutChecked} 种`);
+        if (optimalSkipped > 0) notes.push(`跳过已最优无补货 ${optimalSkipped} 种`);
+        appRuntime.log(
+          'success',
+          '交易',
+          `完成 ${targets.length} 种称号行情扫描${notes.length > 0 ? `（${notes.join('，')}）` : '，单价已自动填入'}`,
+        );
+      } else {
+        appRuntime.log('success', '交易', `完成 ${targets.length} 种称号行情扫描，单价已自动填入`);
+      }
     } catch (err) {
       if (err instanceof TaskAbortedError) {
         appRuntime.log('warn', '交易', err.message);
@@ -407,7 +441,7 @@ export function MarketTab() {
   };
 
   const scanHeldTitles = () => {
-    void scanTargets(publishCandidates, `扫描持有的 ${publishCandidates.length} 种称号行情`);
+    void scanTargets(publishCandidates, `扫描持有的 ${publishCandidates.length} 种称号行情`, true);
   };
 
   const scanByRarity = async () => {
@@ -466,7 +500,7 @@ export function MarketTab() {
               priceVal,
               summary,
               undefined,
-              todayRecyclePrice,
+              null,
             );
       if (effectiveQty <= 0) {
         warnings.unshift({ severity: 'error', message: '合并上架数量须大于 0' });
@@ -693,10 +727,18 @@ export function MarketTab() {
           durationHours: config.marketDurationHours,
         };
         const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+        const ownMinPrice =
+          item.activeListings.length > 0
+            ? Math.min(...item.activeListings.map((l) => l.unitPrice))
+            : null;
         const autoPrice =
           nextSelected && !old.manualPrice
-            ? computeAutoListingPrice(summary, config.marketPricingStrategy, config.marketPriceDelta) ??
-              old.unitPrice
+            ? computeAutoListingPrice(
+                summary,
+                config.marketPricingStrategy,
+                config.marketPriceDelta,
+                ownMinPrice,
+              ) ?? old.unitPrice
             : old.unitPrice;
         next[item.name] = { ...old, selected: nextSelected, unitPrice: autoPrice };
       }
@@ -711,10 +753,19 @@ export function MarketTab() {
         const old = next[item.name];
         if (!old) continue;
         const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+        const ownMinPrice =
+          item.activeListings.length > 0
+            ? Math.min(...item.activeListings.map((l) => l.unitPrice))
+            : null;
         next[item.name] = {
           ...old,
           manualPrice: false,
-          unitPrice: computeAutoListingPrice(summary, config.marketPricingStrategy, config.marketPriceDelta),
+          unitPrice: computeAutoListingPrice(
+            summary,
+            config.marketPricingStrategy,
+            config.marketPriceDelta,
+            ownMinPrice,
+          ),
         };
       }
       return next;
@@ -791,12 +842,9 @@ export function MarketTab() {
               <div class="lsb-card-title">
                 <span class="lsb-title-inline">
                   <span>自动定价与上架清单</span>
-                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；扫描行情按非本人在售最低价计算税后地板（扣 3% 交易税），各称号保留数在「设置 → 保留设置」统一配置。" />
+                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；扫描行情按非本人在售最低价展示近 3 档深度并与你在售价实时比对，开启「更新上架」后自动勾选被压价称号。" />
                 </span>
                 <div class="lsb-row" style={{ gap: '6px' }}>
-                  {todayRecyclePrice && (
-                    <span class="lsb-pill neutral lsb-num">今日回收 {todayRecyclePrice}</span>
-                  )}
                   {hasManualPriceRows && (
                     <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
                       恢复自动价
@@ -825,6 +873,7 @@ export function MarketTab() {
                         { value: 'floor_minus', label: '地板价 - Δ' },
                         { value: 'floor_match', label: '平齐地板价' },
                         { value: 'second_minus', label: '第二低价 - Δ' },
+                        { value: 'keep_active', label: '沿用在售价' },
                         { value: 'manual', label: '仅手动填价' },
                       ]}
                       onChange={(val) =>
@@ -949,11 +998,16 @@ export function MarketTab() {
                                 draft.unitPrice,
                                 summary,
                                 undefined,
-                                todayRecyclePrice,
+                                null,
                               )
                           : [];
 
                         const cannotSelect = effectiveQty <= 0;
+                        const ownSummary = summarizeOwnActiveListings(
+                          item.activeListings,
+                          summary?.floorPrice ?? null,
+                        );
+                        const showSubRow = willRelist || draft.unitPrice !== null;
 
                         return (
                           <tr key={item.name} class={!draft.selected ? 'dimmed' : ''}>
@@ -970,6 +1024,7 @@ export function MarketTab() {
                                         summary,
                                         config.marketPricingStrategy,
                                         config.marketPriceDelta,
+                                        ownSummary.minPrice,
                                       ) ?? draft.unitPrice
                                     : draft.unitPrice;
                                   setDrafts((prev) => ({
@@ -986,13 +1041,13 @@ export function MarketTab() {
                               <div class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
                                 可售 {item.sellable}
                                 {keep > 0 ? ` · 保留 ${keep}` : ''}
-                                {item.activeRemaining > 0 && (
+                                {ownSummary.count > 0 && (
                                   <span
-                                    class={`lsb-pill ${updateRelistMode ? 'info' : 'neutral'}`}
+                                    class={`lsb-pill lsb-num ${updateRelistMode ? 'info' : 'neutral'}`}
                                     style={{ marginLeft: '6px', padding: '0 6px', fontSize: '10.5px' }}
+                                    title={`我方在售明细：${ownSummary.detailText}`}
                                   >
-                                    在售 {item.activeRemaining}
-                                    {item.activeListings.length > 1 ? ` (${item.activeListings.length}笔)` : ''}
+                                    在售 {ownSummary.totalRemaining} · {ownSummary.priceLabel}
                                   </span>
                                 )}
                               </div>
@@ -1017,22 +1072,28 @@ export function MarketTab() {
                                       <span class="lsb-muted">
                                         税后 {formatNumber(summary.netFloorPrice ?? 0)}
                                       </span>
-                                      {summary.recycleDiff !== null && (
+                                      {ownSummary.isUndercut && ownSummary.undercutDiff !== null ? (
                                         <span
-                                          class={
-                                            summary.recycleDiff > 0
-                                              ? 'lsb-pill neutral'
-                                              : 'lsb-muted'
-                                          }
-                                          title={`税后地板价较今日回收价 ${summary.recycleDiff >= 0 ? `+${summary.recycleDiff}` : summary.recycleDiff}`}
+                                          class="lsb-pill danger"
+                                          title={`我方在售 ${ownSummary.detailText}，已被对手地板价压低 ${ownSummary.undercutDiff}`}
                                         >
-                                          {summary.recycleDiff >= 0
-                                            ? `+${formatNumber(summary.recycleDiff)}`
-                                            : formatNumber(summary.recycleDiff)}
+                                          被压 -{formatNumber(ownSummary.undercutDiff)}
                                         </span>
-                                      )}
+                                      ) : ownSummary.isOptimal ? (
+                                        <span
+                                          class="lsb-pill live"
+                                          title={`我方在售 ${ownSummary.detailText}，当前价格已是最优`}
+                                        >
+                                          最优
+                                        </span>
+                                      ) : null}
                                     </div>
-                                    <div class="lsb-depth-line">
+                                    <div
+                                      class="lsb-depth-line"
+                                      title={summary.levels
+                                        .map((lv) => `${lv.unitPrice} × ${lv.totalRemaining} (${lv.listingCount}单)`)
+                                        .join(' · ')}
+                                    >
                                       {summary.levels
                                         .slice(0, 3)
                                         .map((lv) => `${lv.unitPrice}×${lv.totalRemaining}`)
@@ -1069,9 +1130,15 @@ export function MarketTab() {
                                     }));
                                   }}
                                 />
-                                {willRelist && (
+                                {showSubRow && (
                                   <div class="lsb-cell-sub">
-                                    合并 <strong>{formatNumber(effectiveQty)}</strong>
+                                    {willRelist ? (
+                                      <>
+                                        合并 <strong>{formatNumber(effectiveQty)}</strong>
+                                      </>
+                                    ) : (
+                                      '\u00A0'
+                                    )}
                                   </div>
                                 )}
                               </div>
@@ -1111,6 +1178,7 @@ export function MarketTab() {
                                           summary,
                                           config.marketPricingStrategy,
                                           config.marketPriceDelta,
+                                          ownSummary.minPrice,
                                         );
                                         setDrafts((prev) => ({
                                           ...prev,
@@ -1126,9 +1194,11 @@ export function MarketTab() {
                                     </button>
                                   )}
                                 </div>
-                                {draft.unitPrice !== null && (
+                                {showSubRow && (
                                   <div class="lsb-cell-sub">
-                                    税后 {formatNumber(calcMarketNetPrice(draft.unitPrice))}
+                                    {draft.unitPrice !== null
+                                      ? `税后 ${formatNumber(calcMarketNetPrice(draft.unitPrice))}`
+                                      : '\u00A0'}
                                   </div>
                                 )}
                               </div>
