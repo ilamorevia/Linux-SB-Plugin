@@ -22,11 +22,16 @@ import {
   groupActivePublishableListingsByTitle,
   groupActiveSsrListingsByTitle,
   isMarketPublishableTitle,
+  isRecycleForbiddenTitle,
+  isRecycleMarketBetterWarning,
+  isTitleRecycleAllowed,
   isUrInstanceProtected,
   makeUrProtectKey,
   mergeForgeOutcomeIntoStats,
   mergePullIntoStats,
   planAutoBuyOrders,
+  sanitizeRecycleAllowedTitles,
+  sanitizeRecycleSelectedTitles,
   splitPublishQuantity,
   suggestListingPrice,
   summarizeMarketOrders,
@@ -35,6 +40,8 @@ import {
 } from '../src/modules/gacha/logic';
 import {
   AUTO_MONITOR_TITLES,
+  DEFAULT_RECYCLE_ALLOWED_TITLES,
+  RECYCLE_CONFIGURABLE_SSR_TITLES,
   type ForgeMaterialItem,
   type MarketListing,
   type MyListing,
@@ -189,14 +196,50 @@ describe('recycle & market pricing logic', () => {
     expect(suggestListingPrice(summary, 'floor_match', 5)).toBe(250);
     expect(suggestListingPrice(summary, 'second_minus', 2)).toBe(278);
 
-    // Recycle plan should warn that market beats today's recycle price
+    // Recycle plan should warn when market beats today's recycle price by >= warnDiff
     const recycleItems: RecycleItem[] = [
       { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr', owned: 10, available: 10, desc: '' },
     ];
-    const recPlan = buildRecyclePlan(recycleItems, 222, ['全站偶像'], 1, {}, 250, { 全站偶像: summary });
+    const recPlan = buildRecyclePlan(
+      recycleItems,
+      222,
+      ['全站偶像'],
+      1,
+      {},
+      ['全站偶像'],
+      0,
+      { 全站偶像: summary },
+    );
     expect(recPlan.totalQty).toBe(9);
-    expect(recPlan.belowMinPriceThreshold).toBe(true);
     expect(recPlan.hasMarketBetterWarning).toBe(true);
+    expect(recPlan.rows[0].exceedsMarketWarnDiff).toBe(true);
+
+    // Market diff is +20 (242 - 222); threshold 25 should NOT trigger warning, threshold 20 SHOULD trigger
+    const recPlanNoWarn = buildRecyclePlan(
+      recycleItems,
+      222,
+      ['全站偶像'],
+      1,
+      {},
+      ['全站偶像'],
+      25,
+      { 全站偶像: summary },
+    );
+    expect(recPlanNoWarn.hasMarketBetterWarning).toBe(false);
+    expect(recPlanNoWarn.rows[0].exceedsMarketWarnDiff).toBe(false);
+
+    const recPlanExactWarn = buildRecyclePlan(
+      recycleItems,
+      222,
+      ['全站偶像'],
+      1,
+      {},
+      ['全站偶像'],
+      20,
+      { 全站偶像: summary },
+    );
+    expect(recPlanExactWarn.hasMarketBetterWarning).toBe(true);
+    expect(recPlanExactWarn.rows[0].exceedsMarketWarnDiff).toBe(true);
 
     // Publish validation warnings
     const warnLow = evaluatePublishWarnings(
@@ -277,12 +320,46 @@ describe('recycle & market pricing logic', () => {
     expect(calcDefaultSellQuantity(130, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(120);
     expect(calcDefaultSellQuantity(5, getSsrKeepCount(ssrKeeps, '欧皇'))).toBe(0);
 
-    // Recycle uses unified per-SSR keep count
+    // Recycle uses unified per-SSR keep count and enforces permission + permanent 富可敌国 ban
     const recItems: RecycleItem[] = [
       { titleId: 19, name: '全站偶像', icon: '💋', rarity: 'ssr', owned: 10, available: 10, desc: '' },
+      { titleId: 20, name: '氪金大佬', icon: '💎', rarity: 'ssr', owned: 5, available: 5, desc: '' },
+      { titleId: 21, name: '欧皇', icon: '🍀', rarity: 'ssr', owned: 8, available: 8, desc: '' },
+      { titleId: 22, name: '富可敌国', icon: '💰', rarity: 'ssr', owned: 3, available: 3, desc: '' },
     ];
-    const recPlan = buildRecyclePlan(recItems, 222, ['全站偶像'], 0, {}, 0, undefined, ssrKeeps);
+    expect(DEFAULT_RECYCLE_ALLOWED_TITLES).toEqual(['氪金大佬', '全站偶像']);
+    expect(RECYCLE_CONFIGURABLE_SSR_TITLES.some((t) => t.name === '富可敌国')).toBe(false);
+    expect(isRecycleForbiddenTitle('富可敌国')).toBe(true);
+    expect(isTitleRecycleAllowed('富可敌国', ['富可敌国', '氪金大佬'])).toBe(false);
+    expect(sanitizeRecycleAllowedTitles(['富可敌国', '氪金大佬', '全站偶像', '氪金大佬'])).toEqual([
+      '氪金大佬',
+      '全站偶像',
+    ]);
+    expect(
+      sanitizeRecycleSelectedTitles(['富可敌国', '欧皇', '全站偶像'], ['氪金大佬', '全站偶像']),
+    ).toEqual(['全站偶像']);
+
+    const recPlan = buildRecyclePlan(
+      recItems,
+      222,
+      ['全站偶像', '欧皇', '富可敌国'],
+      0,
+      {},
+      ['氪金大佬', '全站偶像', '富可敌国'],
+      0,
+      undefined,
+      ssrKeeps,
+    );
+    expect(recPlan.rows.map((r) => r.item.name)).toEqual(['全站偶像']);
     expect(recPlan.totalQty).toBe(7); // 10 - 3
+
+    // Market warn threshold boundary checks
+    expect(isRecycleMarketBetterWarning(222, 222, 0)).toBe(false);
+    expect(isRecycleMarketBetterWarning(223, 222, 0)).toBe(true);
+    expect(isRecycleMarketBetterWarning(231, 222, 10)).toBe(false);
+    expect(isRecycleMarketBetterWarning(232, 222, 10)).toBe(true);
+    expect(isRecycleMarketBetterWarning(200, 222, 0)).toBe(false);
+    expect(isRecycleMarketBetterWarning(null, 222, 0)).toBe(false);
 
     // Default market depth is top 3 levels only
     const listings: MarketListing[] = [

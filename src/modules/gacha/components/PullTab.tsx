@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber } from '../../../core/utils';
+import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalPullTask, stopGlobalTask } from '../globalTasks';
@@ -170,29 +171,6 @@ export function PullTab() {
               </>
             )}
           </div>
-
-          {confirmOpen && (
-            <div class="lsb-preview-box">
-              <div class="lsb-card-title">
-                <span>抽取任务执行确认</span>
-                {settings.dryRun && <span class="lsb-pill dry">模拟模式</span>}
-              </div>
-              <div>
-                • 执行 <strong>{batches}</strong> 次百连抽（上限消耗 <strong>{formatNumber(maxCost)}</strong> 积分）
-              </div>
-              <div>
-                • 余额不足 800 或低于保底 <strong>{formatNumber(minBalance)}</strong> 时自动停止
-              </div>
-              <div class="lsb-row">
-                <button class="lsb-btn primary" onClick={executePullTask}>
-                  {settings.dryRun ? '确认模拟执行' : '确认开始百连抽'}
-                </button>
-                <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
-                  取消
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         <div class="lsb-card">
@@ -372,6 +350,30 @@ export function PullTab() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="抽取任务执行确认"
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setConfirmOpen(false)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
+              取消
+            </button>
+            <button class="lsb-btn primary" onClick={executePullTask}>
+              {settings.dryRun ? '确认模拟执行' : '确认开始百连抽'}
+            </button>
+          </>
+        }
+      >
+        <div>
+          • 执行 <strong>{batches}</strong> 次百连抽（上限消耗 <strong>{formatNumber(maxCost)}</strong> 积分）
+        </div>
+        <div>
+          • 余额不足 800 或低于保底 <strong>{formatNumber(minBalance)}</strong> 时自动停止
+        </div>
+      </ConfirmModal>
 
       <div class="lsb-tab-footer">
         <div class="lsb-muted lsb-num">

@@ -625,6 +625,17 @@ input[type="checkbox"] {
   height: 14px;
   cursor: pointer;
 }
+input[type="checkbox"]:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+input[type="number"]:disabled,
+input[type="text"]:disabled,
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 /* iOS Toggle Switch */
 .lsb-switch-row {
@@ -940,7 +951,7 @@ table.lsb-table tr.dimmed {
   font-size: 12px;
 }
 
-/* Preview Confirmation Sheet */
+/* Preview Confirmation Sheet & Modal Dialog */
 .lsb-preview-box {
   border: 1px solid var(--lsb-accent);
   background: var(--lsb-surface-solid);
@@ -950,6 +961,108 @@ table.lsb-table tr.dimmed {
   flex-direction: column;
   gap: 11px;
   box-shadow: 0 6px 20px rgba(0, 122, 255, 0.10);
+}
+.lsb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: lsb-modal-fade 0.14s ease;
+}
+.theme-dark .lsb-modal-backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+.lsb-modal-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100% - 8px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--lsb-surface-solid);
+  border: 0.5px solid var(--lsb-separator);
+  border-radius: 14px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.30), 0 0 0 0.5px var(--lsb-separator);
+  animation: lsb-modal-pop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lsb-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  background: var(--lsb-glass-header);
+  border-bottom: 0.5px solid var(--lsb-separator);
+  flex-shrink: 0;
+}
+.lsb-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lsb-modal-title {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.015em;
+}
+.lsb-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lsb-modal-body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.lsb-modal-body::-webkit-scrollbar-thumb {
+  background: var(--lsb-fill-hover);
+  border-radius: 999px;
+}
+.lsb-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 11px 16px;
+  background: var(--lsb-glass-header);
+  border-top: 0.5px solid var(--lsb-separator);
+  flex-shrink: 0;
+}
+@keyframes lsb-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lsb-modal-pop {
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Settings Sub-rule Blocks */
+.lsb-rule-block {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--lsb-fill);
+}
+.lsb-rule-title {
+  font-weight: 600;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 /* Subtle Console Log Footer */

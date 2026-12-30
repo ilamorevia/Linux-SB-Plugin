@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
+import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalForgeTask, stopGlobalTask } from '../globalTasks';
@@ -502,57 +503,57 @@ export function ForgeTab() {
             );
           })}
         </div>
+      </div>
 
-        {previewPlans && (
-          <div class="lsb-preview-box">
-            <div class="lsb-card-title">
-              <span>熔炼执行预览</span>
-              {settings.dryRun && <span class="lsb-pill dry">模拟模式</span>}
-            </div>
-            {config.forgeChain && (
-              <div class="lsb-alert info">
-                已开启逐级链式熔炼：以下为当前库存的初始计划，执行时每档完成后会自动重新拉取最新库存。
-              </div>
-            )}
-            {previewPlans.map((plan) => (
-              <div class="lsb-card" key={plan.sourceRarity}>
-                <div class="lsb-row-between">
-                  <strong>
-                    {plan.rule.sourceCode} → {plan.rule.targetCode}
-                  </strong>
-                  <span class="lsb-num">
-                    合成 <strong>{formatNumber(plan.totalForges)}</strong> 次 · 消耗 {formatNumber(plan.totalConsumed)}{' '}
-                    个（{plan.batches.length} 批）
-                  </span>
-                </div>
-                {plan.skippedExcluded.length > 0 && (
-                  <div class="lsb-muted">已排除：{plan.skippedExcluded.join('、')}</div>
-                )}
-                {plan.batches.length > 0 ? (
-                  <div class="lsb-muted">
-                    扣除明细：
-                    {plan.batches
-                      .flatMap((b) => b.allocations)
-                      .map((a) => `${a.icon}${a.name} ×${a.qty}`)
-                      .join('，')}
-                  </div>
-                ) : (
-                  <div class="lsb-muted">可用材料 {plan.totalUsable} 个，不足合成 1 次</div>
-                )}
-              </div>
-            ))}
-
-            <div class="lsb-row">
-              <button class="lsb-btn primary" disabled={taskState.running} onClick={executeForge}>
-                {settings.dryRun ? '确认模拟熔炼' : '确认执行熔炼'}
-              </button>
-              <button class="lsb-btn" onClick={() => setPreviewPlans(null)}>
-                取消
-              </button>
-            </div>
+      <ConfirmModal
+        open={previewPlans !== null}
+        title="熔炼执行预览"
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setPreviewPlans(null)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setPreviewPlans(null)}>
+              取消
+            </button>
+            <button class="lsb-btn primary" disabled={taskState.running} onClick={executeForge}>
+              {settings.dryRun ? '确认模拟熔炼' : '确认执行熔炼'}
+            </button>
+          </>
+        }
+      >
+        {config.forgeChain && (
+          <div class="lsb-alert info">
+            已开启逐级链式熔炼：以下为当前库存的初始计划，执行时每档完成后会自动重新拉取最新库存。
           </div>
         )}
-      </div>
+        {previewPlans?.map((plan) => (
+          <div class="lsb-card" key={plan.sourceRarity}>
+            <div class="lsb-row-between">
+              <strong>
+                {plan.rule.sourceCode} → {plan.rule.targetCode}
+              </strong>
+              <span class="lsb-num">
+                合成 <strong>{formatNumber(plan.totalForges)}</strong> 次 · 消耗 {formatNumber(plan.totalConsumed)}{' '}
+                个（{plan.batches.length} 批）
+              </span>
+            </div>
+            {plan.skippedExcluded.length > 0 && (
+              <div class="lsb-muted">已排除：{plan.skippedExcluded.join('、')}</div>
+            )}
+            {plan.batches.length > 0 ? (
+              <div class="lsb-muted">
+                扣除明细：
+                {plan.batches
+                  .flatMap((b) => b.allocations)
+                  .map((a) => `${a.icon}${a.name} ×${a.qty}`)
+                  .join('，')}
+              </div>
+            ) : (
+              <div class="lsb-muted">可用材料 {plan.totalUsable} 个，不足合成 1 次</div>
+            )}
+          </div>
+        ))}
+      </ConfirmModal>
 
       <div class="lsb-tab-footer">
         <div class="lsb-muted">

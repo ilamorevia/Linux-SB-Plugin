@@ -4,8 +4,20 @@ import { appRuntime } from '../../../core/runtime';
 import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../../../core/storage';
 import { downloadTextFile } from '../../../core/utils';
 import { gachaStore } from '../context';
-import { getSsrKeepCount, isUrInstanceProtected, makeUrProtectKey } from '../logic';
-import { FORGE_TIER_ORDER, RARITY_LABELS, type ForgeSourceRarity } from '../types';
+import {
+  getSsrKeepCount,
+  isRecycleForbiddenTitle,
+  isTitleRecycleAllowed,
+  isUrInstanceProtected,
+  makeUrProtectKey,
+} from '../logic';
+import {
+  DEFAULT_RECYCLE_ALLOWED_TITLES,
+  FORGE_TIER_ORDER,
+  RARITY_LABELS,
+  RECYCLE_CONFIGURABLE_SSR_TITLES,
+  type ForgeSourceRarity,
+} from '../types';
 
 export function SettingsTab() {
   const [, setTick] = useState(0);
@@ -125,6 +137,37 @@ export function SettingsTab() {
   }
   const belowList = Array.from(belowMap.values());
   const excludedSet = new Set(config.forgeExcludedTitles);
+
+  // Build configurable SSR list for Recycle Settings (excludes permanently forbidden titles like 富可敌国)
+  const recycleSsrMap = new Map<string, { name: string; icon: string }>();
+  for (const item of RECYCLE_CONFIGURABLE_SSR_TITLES) {
+    recycleSsrMap.set(item.name, { name: item.name, icon: item.icon });
+  }
+  for (const item of ssrList) {
+    if (isRecycleForbiddenTitle(item.name)) continue;
+    if (!recycleSsrMap.has(item.name)) {
+      recycleSsrMap.set(item.name, { name: item.name, icon: item.icon });
+    }
+  }
+  const recycleConfigurableSsrs = Array.from(recycleSsrMap.values());
+  const recycleAllowedSet = new Set(config.recycleAllowedTitles);
+
+  const toggleRecyclePermission = (name: string) => {
+    if (isRecycleForbiddenTitle(name)) return;
+    const next = new Set(config.recycleAllowedTitles);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    gachaStore.updateConfig({ recycleAllowedTitles: Array.from(next) });
+  };
+
+  const resetRecycleSettings = () => {
+    gachaStore.updateConfig({
+      recycleAllowedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
+      recycleSelectedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
+      recycleMarketWarnDiff: 0,
+    });
+    appRuntime.log('info', '设置', '已恢复回收设置默认值（默认允许「氪金大佬」「全站偶像」，市场差价提示阈值 0）');
+  };
 
   const toggleBelowProtect = (name: string) => {
     const next = new Set(config.forgeExcludedTitles);
@@ -388,6 +431,104 @@ export function SettingsTab() {
               </div>
             </>
           )}
+        </div>
+
+        <div class="lsb-card">
+          <div class="lsb-card-title">
+            <span>回收设置</span>
+            <button
+              class="lsb-btn sm ghost"
+              disabled={taskState.running}
+              onClick={resetRecycleSettings}
+            >
+              恢复默认
+            </button>
+          </div>
+
+          <div class="lsb-rule-block">
+            <div class="lsb-rule-title">
+              <span>规则一：SSR 回收权限</span>
+              <span class="lsb-pill info lsb-num">
+                已开启 {recycleConfigurableSsrs.filter((s) => recycleAllowedSet.has(s.name)).length} /{' '}
+                {recycleConfigurableSsrs.length}
+              </span>
+            </div>
+            <div class="lsb-muted">
+              开启回收权限的 SSR 才可在「回收」页勾选；关闭后回收页对应选择框为未勾选且置灰不可点击。「富可敌国」已永久取消回收。
+            </div>
+            <div class="lsb-table-wrap">
+              <table class="lsb-table">
+                <thead>
+                  <tr>
+                    <th>SSR 称号</th>
+                    <th style={{ width: '150px' }}>回收权限</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recycleConfigurableSsrs.map((item) => {
+                    const allowed = isTitleRecycleAllowed(item.name, config.recycleAllowedTitles);
+                    return (
+                      <tr key={item.name}>
+                        <td>
+                          <span class="lsb-rarity ssr">SSR</span> {item.icon} {item.name}
+                        </td>
+                        <td>
+                          <label class="lsb-row" style={{ gap: '8px', cursor: 'pointer' }}>
+                            <span class="lsb-switch blue">
+                              <input
+                                type="checkbox"
+                                checked={allowed}
+                                disabled={taskState.running}
+                                onChange={() => toggleRecyclePermission(item.name)}
+                              />
+                              <span class="lsb-switch-track" />
+                            </span>
+                            <span class="lsb-muted">{allowed ? '允许回收' : '禁止回收'}</span>
+                          </label>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="lsb-rule-block">
+            <div class="lsb-rule-title">
+              <span>规则二：市场价对比提示</span>
+              <span class="lsb-pill neutral lsb-num">
+                {config.recycleMarketWarnDiff === 0
+                  ? '高于即提示'
+                  : `高于 ≥ ${config.recycleMarketWarnDiff} 积分提示`}
+              </span>
+            </div>
+            <div class="lsb-row-between">
+              <div class="lsb-field">
+                <label>市场税后价高于今日回收价 ≥</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  step={5}
+                  value={config.recycleMarketWarnDiff}
+                  disabled={taskState.running}
+                  onInput={(e) =>
+                    gachaStore.updateConfig({
+                      recycleMarketWarnDiff: Math.max(
+                        0,
+                        Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                      ),
+                    })
+                  }
+                />
+                <span class="lsb-muted">积分时提示</span>
+              </div>
+            </div>
+            <div class="lsb-muted">
+              设为 0 表示只要市场税后地板价高于今日回收价（差额 &gt; 0）即提示建议上架；例如设为 20，则差额 ≥ 20 积分时触发提醒。
+            </div>
+          </div>
         </div>
 
         <div class="lsb-card">

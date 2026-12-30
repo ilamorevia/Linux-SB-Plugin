@@ -53,6 +53,16 @@ export const OFFICIAL_SSR_TITLES: ReadonlyArray<{ name: string; icon: string; ra
   { name: '富可敌国', icon: '💰', rarity: 'ssr' },
 ];
 
+/** Permanently non-recyclable SSR titles */
+export const RECYCLE_FORBIDDEN_TITLES: ReadonlyArray<string> = ['富可敌国'];
+
+/** Default SSR titles with recycle permission enabled */
+export const DEFAULT_RECYCLE_ALLOWED_TITLES: ReadonlyArray<string> = ['氪金大佬', '全站偶像'];
+
+/** Official SSR titles that can be configured in Recycle Settings (excludes permanently forbidden titles) */
+export const RECYCLE_CONFIGURABLE_SSR_TITLES: ReadonlyArray<{ name: string; icon: string; rarity: 'ssr' }> =
+  OFFICIAL_SSR_TITLES.filter((t) => !RECYCLE_FORBIDDEN_TITLES.includes(t.name));
+
 export interface AutoMonitorTitleTarget {
   name: string;
   icon: string;
@@ -245,6 +255,7 @@ export interface RecyclePlannedRow {
   marketFloorPrice: number | null;
   marketNetFloorPrice: number | null;
   marketBetterBy: number | null;
+  exceedsMarketWarnDiff: boolean;
 }
 
 export interface RecyclePlan {
@@ -252,7 +263,7 @@ export interface RecyclePlan {
   rows: RecyclePlannedRow[];
   totalQty: number;
   totalReward: number;
-  belowMinPriceThreshold: boolean;
+  marketWarnDiff: number;
   hasMarketBetterWarning: boolean;
 }
 
@@ -448,9 +459,12 @@ export interface GachaConfig {
   ssrKeepCounts: Record<string, number>;
   /** Protected UR instance keys (`${titleName}#${serial}` and/or instanceId) that cannot be sold */
   urProtectedInstances: string[];
+  /** SSR titles permitted to be recycled (configurable in Settings -> 回收设置; 富可敌国 is permanently forbidden) */
+  recycleAllowedTitles: string[];
   recycleSelectedTitles: string[];
   recycleKeepCount: number;
-  recycleMinPrice: number;
+  /** Warn when (marketNetFloorPrice - todayRecyclePrice) >= threshold (0 = warn whenever > 0) */
+  recycleMarketWarnDiff: number;
   marketDurationHours: number;
   marketPricingStrategy: MarketPricingStrategy;
   marketPriceDelta: number;

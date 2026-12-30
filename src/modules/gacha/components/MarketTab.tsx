@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
+import { ConfirmModal } from '../../../ui/ConfirmModal';
 import {
   isAutoMonitorHeldByOtherTab,
   pauseAutoMarketMonitor,
@@ -1114,63 +1115,6 @@ export function MarketTab() {
               </div>
             </div>
 
-            {confirmOpen && (
-              <div class="lsb-preview-box">
-                <div class="lsb-card-title">
-                  <span>{updateRelistMode ? '更新上架确认（先撤回旧排单再合并上架）' : '批量上架确认'}</span>
-                  {settings.dryRun && <span class="lsb-pill dry">模拟模式</span>}
-                </div>
-                <div class="lsb-table-wrap">
-                  <table class="lsb-table">
-                    <thead>
-                      <tr>
-                        <th>称号</th>
-                        <th>上架数量</th>
-                        <th>单价 / 时长</th>
-                        <th>税后预计</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => (
-                        <tr key={item.name}>
-                          <td>
-                            <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon} {item.name}
-                            {willRelist && (
-                              <div class="lsb-pill info" style={{ marginTop: '3px', whiteSpace: 'normal' }}>
-                                先撤回 {item.activeListings.length} 笔 ({item.activeRemaining} 个) + 本次 {draft.quantity} 个
-                              </div>
-                            )}
-                            {warnings.map((w, i) => (
-                              <div key={i} class="lsb-pill warn" style={{ marginTop: '2px', whiteSpace: 'normal' }}>
-                                {w.message}
-                              </div>
-                            ))}
-                          </td>
-                          <td>
-                            <strong>{formatNumber(effectiveQty)}</strong>
-                          </td>
-                          <td>
-                            {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
-                          </td>
-                          <td>{formatNumber(netTotal)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div class="lsb-row">
-                  <button class="lsb-btn primary" onClick={executeBatchPublish}>
-                    {settings.dryRun
-                      ? `确认模拟${updateRelistMode ? '更新上架' : '上架'}`
-                      : `确认${updateRelistMode ? '更新上架' : '上架'} (${selectedPublishItems.length} 项)`}
-                  </button>
-                  <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
-                    取消
-                  </button>
-                </div>
-              </div>
-            )}
-
             {scannedNonHeld.length > 0 && (
               <div class="lsb-card">
                 <div class="lsb-card-title">
@@ -1502,6 +1446,64 @@ export function MarketTab() {
           <AutoMarketPanel />
         )}
       </div>
+
+      <ConfirmModal
+        open={confirmOpen && subView === 'publish'}
+        title={updateRelistMode ? '更新上架确认（先撤回旧排单再合并上架）' : '批量上架确认'}
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setConfirmOpen(false)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setConfirmOpen(false)}>
+              取消
+            </button>
+            <button class="lsb-btn primary" onClick={executeBatchPublish}>
+              {settings.dryRun
+                ? `确认模拟${updateRelistMode ? '更新上架' : '上架'}`
+                : `确认${updateRelistMode ? '更新上架' : '上架'} (${selectedPublishItems.length} 项)`}
+            </button>
+          </>
+        }
+      >
+        <div class="lsb-table-wrap">
+          <table class="lsb-table">
+            <thead>
+              <tr>
+                <th>称号</th>
+                <th>上架数量</th>
+                <th>单价 / 时长</th>
+                <th>税后预计</th>
+              </tr>
+            </thead>
+            <tbody>
+              {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => (
+                <tr key={item.name}>
+                  <td>
+                    <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon} {item.name}
+                    {willRelist && (
+                      <div class="lsb-pill info" style={{ marginTop: '3px', whiteSpace: 'normal' }}>
+                        先撤回 {item.activeListings.length} 笔 ({item.activeRemaining} 个) + 本次 {draft.quantity} 个
+                      </div>
+                    )}
+                    {warnings.map((w, i) => (
+                      <div key={i} class="lsb-pill warn" style={{ marginTop: '2px', whiteSpace: 'normal' }}>
+                        {w.message}
+                      </div>
+                    ))}
+                  </td>
+                  <td>
+                    <strong>{formatNumber(effectiveQty)}</strong>
+                  </td>
+                  <td>
+                    {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
+                  </td>
+                  <td>{formatNumber(netTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ConfirmModal>
 
       <div class="lsb-tab-footer">
         {subView === 'publish' ? (

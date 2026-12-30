@@ -9,6 +9,7 @@ import {
   PULL_100_COUNT,
   RARITY_LABELS,
   RARITY_ORDER,
+  RECYCLE_FORBIDDEN_TITLES,
   type ForgeBatchAllocation,
   type ForgeBatchPlan,
   type ForgeMaterialItem,
@@ -600,21 +601,83 @@ export function calcDefaultSellQuantity(sellable: number, keepCount: number): nu
   return Math.max(0, Math.min(MARKET_MAX_QUANTITY, sellable - safeKeep));
 }
 
+export function isRecycleForbiddenTitle(titleName: string): boolean {
+  return RECYCLE_FORBIDDEN_TITLES.includes(titleName);
+}
+
+export function sanitizeRecycleAllowedTitles(names: Iterable<string>): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (!name || isRecycleForbiddenTitle(name) || seen.has(name)) continue;
+    seen.add(name);
+    result.push(name);
+  }
+  return result;
+}
+
+export function sanitizeRecycleSelectedTitles(
+  selected: Iterable<string>,
+  allowed: Iterable<string>,
+): string[] {
+  const allowedSet = new Set(sanitizeRecycleAllowedTitles(allowed));
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const name of selected) {
+    if (!name || !allowedSet.has(name) || seen.has(name)) continue;
+    seen.add(name);
+    result.push(name);
+  }
+  return result;
+}
+
+export function isTitleRecycleAllowed(
+  titleName: string,
+  allowedTitles: Iterable<string>,
+): boolean {
+  if (isRecycleForbiddenTitle(titleName)) return false;
+  for (const allowed of allowedTitles) {
+    if (allowed === titleName) return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true when market after-tax floor price exceeds today's recycle price by the configured threshold.
+ * - warnDiff === 0: warn whenever marketNetFloorPrice > todayPrice (diff > 0)
+ * - warnDiff > 0: warn whenever (marketNetFloorPrice - todayPrice) >= warnDiff
+ */
+export function isRecycleMarketBetterWarning(
+  marketNetFloorPrice: number | null,
+  todayPrice: number,
+  warnDiff: number,
+): boolean {
+  if (marketNetFloorPrice === null || todayPrice <= 0) return false;
+  const diff = marketNetFloorPrice - todayPrice;
+  if (diff <= 0) return false;
+  const safeDiff = Number.isFinite(warnDiff) ? Math.max(0, Math.floor(warnDiff)) : 0;
+  return safeDiff === 0 ? diff > 0 : diff >= safeDiff;
+}
+
 export function buildRecyclePlan(
   items: RecycleItem[],
   todayPrice: number,
   selectedNames: Iterable<string>,
   keepCount: number,
   qtyOverrides: Record<number, number>,
-  minPriceThreshold: number,
+  allowedTitles: Iterable<string>,
+  marketWarnDiff: number,
   marketSummaries?: Record<string, TitleMarketSummary>,
   perTitleKeepCounts?: Record<string, number>,
 ): RecyclePlan {
+  const allowedSet = new Set(sanitizeRecycleAllowedTitles(allowedTitles));
   const selectedSet = new Set(selectedNames);
+  const safeWarnDiff = Number.isFinite(marketWarnDiff) ? Math.max(0, Math.floor(marketWarnDiff)) : 0;
   const rows: RecyclePlannedRow[] = [];
 
   for (const item of items) {
-    if (!selectedSet.has(item.name)) continue;
+    if (isRecycleForbiddenTitle(item.name)) continue;
+    if (!allowedSet.has(item.name) || !selectedSet.has(item.name)) continue;
     const effectiveKeep = getSsrKeepCount(perTitleKeepCounts, item.name, keepCount);
     const defaultQty = Math.max(0, Math.min(item.available, item.owned - effectiveKeep));
     const rawOverride = qtyOverrides[item.titleId];
@@ -624,11 +687,16 @@ export function buildRecyclePlan(
         : defaultQty;
     if (qty <= 0) continue;
 
-    const summary = marketSummaries?.[item.name];
+    const summary = marketSummaries?.[`ssr:${item.name}`] ?? marketSummaries?.[item.name];
     const marketFloorPrice = summary?.floorPrice ?? null;
     const marketNetFloorPrice = summary?.netFloorPrice ?? null;
     const marketBetterBy =
       marketNetFloorPrice !== null && todayPrice > 0 ? marketNetFloorPrice - todayPrice : null;
+    const exceedsMarketWarnDiff = isRecycleMarketBetterWarning(
+      marketNetFloorPrice,
+      todayPrice,
+      safeWarnDiff,
+    );
 
     rows.push({
       item,
@@ -637,20 +705,20 @@ export function buildRecyclePlan(
       marketFloorPrice,
       marketNetFloorPrice,
       marketBetterBy,
+      exceedsMarketWarnDiff,
     });
   }
 
   const totalQty = rows.reduce((s, r) => s + r.qty, 0);
   const totalReward = rows.reduce((s, r) => s + r.reward, 0);
-  const belowMinPriceThreshold = minPriceThreshold > 0 && todayPrice > 0 && todayPrice < minPriceThreshold;
-  const hasMarketBetterWarning = rows.some((r) => r.marketBetterBy !== null && r.marketBetterBy > 0);
+  const hasMarketBetterWarning = rows.some((r) => r.exceedsMarketWarnDiff);
 
   return {
     todayPrice,
     rows,
     totalQty,
     totalReward,
-    belowMinPriceThreshold,
+    marketWarnDiff: safeWarnDiff,
     hasMarketBetterWarning,
   };
 }

@@ -1,7 +1,13 @@
 import type { SiteClient } from '../../core/siteClient';
 import type { AjaxResponse } from '../../core/types';
 import type { TaskController } from '../../core/utils';
-import { calcHitsFromCards, computeProfileDelta, isUrInstanceProtected, summarizeTitleMarket } from './logic';
+import {
+  calcHitsFromCards,
+  computeProfileDelta,
+  isRecycleForbiddenTitle,
+  isUrInstanceProtected,
+  summarizeTitleMarket,
+} from './logic';
 import {
   parseForgeCenterPage,
   parseGachaCatalog,
@@ -245,6 +251,10 @@ export class GachaService {
     items: Array<{ titleId: number; checkboxValue?: string; name: string; qty: number }>,
     controller?: TaskController,
   ): Promise<AjaxResponse> {
+    const forbidden = items.find((item) => isRecycleForbiddenTitle(item.name));
+    if (forbidden) {
+      throw new Error(`称号「${forbidden.name}」已禁止回收，操作已拦截`);
+    }
     const fields: Array<[string, string]> = [];
     for (const item of items) {
       fields.push(['recycle_title_ids[]', item.checkboxValue || String(item.titleId)]);

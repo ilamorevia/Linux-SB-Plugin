@@ -8,7 +8,12 @@ import {
   preparePendingCloudUpload,
   syncCommunityStatsFromGithub,
 } from './cloudStats';
-import { createEmptyForgeStats, createEmptyPullStats } from './logic';
+import {
+  createEmptyForgeStats,
+  createEmptyPullStats,
+  sanitizeRecycleAllowedTitles,
+  sanitizeRecycleSelectedTitles,
+} from './logic';
 import { loadPersistedMonitorSession, savePersistedMonitorSession } from './monitorLease';
 import { GachaService } from './service';
 import {
@@ -137,9 +142,28 @@ export class GachaStore {
   }
 
   updateConfig(patch: Partial<GachaConfig>): void {
+    const nextAllowed =
+      patch.recycleAllowedTitles !== undefined
+        ? sanitizeRecycleAllowedTitles(patch.recycleAllowedTitles)
+        : this.config.recycleAllowedTitles;
+    const rawNextSelected =
+      patch.recycleSelectedTitles !== undefined
+        ? patch.recycleSelectedTitles
+        : this.config.recycleSelectedTitles;
+    const nextSelected = sanitizeRecycleSelectedTitles(rawNextSelected, nextAllowed);
+    const nextWarnDiff =
+      patch.recycleMarketWarnDiff !== undefined
+        ? Number.isFinite(patch.recycleMarketWarnDiff)
+          ? Math.max(0, Math.floor(patch.recycleMarketWarnDiff))
+          : 0
+        : this.config.recycleMarketWarnDiff;
+
     this.config = {
       ...this.config,
       ...patch,
+      recycleAllowedTitles: nextAllowed,
+      recycleSelectedTitles: nextSelected,
+      recycleMarketWarnDiff: nextWarnDiff,
       ssrKeepCounts: patch.ssrKeepCounts
         ? { ...patch.ssrKeepCounts }
         : this.config.ssrKeepCounts,

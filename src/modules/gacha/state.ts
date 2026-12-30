@@ -1,6 +1,17 @@
 import { readStorage, writeStorage } from '../../core/storage';
-import { createEmptyForgeStats, createEmptyPullStats } from './logic';
-import type { AutoMarketSettings, ForgeStatsRecord, GachaConfig, PullStatsRecord } from './types';
+import {
+  createEmptyForgeStats,
+  createEmptyPullStats,
+  sanitizeRecycleAllowedTitles,
+  sanitizeRecycleSelectedTitles,
+} from './logic';
+import {
+  DEFAULT_RECYCLE_ALLOWED_TITLES,
+  type AutoMarketSettings,
+  type ForgeStatsRecord,
+  type GachaConfig,
+  type PullStatsRecord,
+} from './types';
 
 const CONFIG_KEY = 'gacha_config';
 const STATS_KEY = 'gacha_pull_stats';
@@ -27,9 +38,10 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
   forgeKeepCount: 0,
   ssrKeepCounts: {},
   urProtectedInstances: [],
-  recycleSelectedTitles: [],
+  recycleAllowedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
+  recycleSelectedTitles: [...DEFAULT_RECYCLE_ALLOWED_TITLES],
   recycleKeepCount: 0,
-  recycleMinPrice: 0,
+  recycleMarketWarnDiff: 0,
   marketDurationHours: 24,
   marketPricingStrategy: 'floor_minus',
   marketPriceDelta: 1,
@@ -40,6 +52,28 @@ export const DEFAULT_GACHA_CONFIG: GachaConfig = {
 
 export function loadGachaConfig(): GachaConfig {
   const saved = readStorage<Partial<GachaConfig>>(CONFIG_KEY, {});
+  const hasSavedRecycleAllowed = Array.isArray(saved.recycleAllowedTitles);
+  const recycleAllowedTitles = hasSavedRecycleAllowed
+    ? sanitizeRecycleAllowedTitles(saved.recycleAllowedTitles!)
+    : [...DEFAULT_GACHA_CONFIG.recycleAllowedTitles];
+
+  const rawSelected = Array.isArray(saved.recycleSelectedTitles) ? saved.recycleSelectedTitles : null;
+  let recycleSelectedTitles: string[];
+  if (hasSavedRecycleAllowed) {
+    recycleSelectedTitles = sanitizeRecycleSelectedTitles(rawSelected ?? [], recycleAllowedTitles);
+  } else if (rawSelected && rawSelected.length > 0) {
+    const kept = sanitizeRecycleSelectedTitles(rawSelected, recycleAllowedTitles);
+    recycleSelectedTitles = kept.length > 0 ? kept : [...recycleAllowedTitles];
+  } else {
+    recycleSelectedTitles = [...recycleAllowedTitles];
+  }
+
+  const rawMarketWarnDiff = saved.recycleMarketWarnDiff;
+  const recycleMarketWarnDiff =
+    typeof rawMarketWarnDiff === 'number' && Number.isFinite(rawMarketWarnDiff)
+      ? Math.max(0, Math.floor(rawMarketWarnDiff))
+      : DEFAULT_GACHA_CONFIG.recycleMarketWarnDiff;
+
   return {
     pullBatches: saved.pullBatches ?? DEFAULT_GACHA_CONFIG.pullBatches,
     pullMinBalance: saved.pullMinBalance ?? DEFAULT_GACHA_CONFIG.pullMinBalance,
@@ -50,9 +84,10 @@ export function loadGachaConfig(): GachaConfig {
     ssrKeepCounts:
       saved.ssrKeepCounts && typeof saved.ssrKeepCounts === 'object' ? saved.ssrKeepCounts : {},
     urProtectedInstances: Array.isArray(saved.urProtectedInstances) ? saved.urProtectedInstances : [],
-    recycleSelectedTitles: Array.isArray(saved.recycleSelectedTitles) ? saved.recycleSelectedTitles : [],
+    recycleAllowedTitles,
+    recycleSelectedTitles,
     recycleKeepCount: saved.recycleKeepCount ?? DEFAULT_GACHA_CONFIG.recycleKeepCount,
-    recycleMinPrice: saved.recycleMinPrice ?? DEFAULT_GACHA_CONFIG.recycleMinPrice,
+    recycleMarketWarnDiff,
     marketDurationHours: saved.marketDurationHours ?? DEFAULT_GACHA_CONFIG.marketDurationHours,
     marketPricingStrategy: saved.marketPricingStrategy ?? DEFAULT_GACHA_CONFIG.marketPricingStrategy,
     marketPriceDelta: saved.marketPriceDelta ?? DEFAULT_GACHA_CONFIG.marketPriceDelta,
