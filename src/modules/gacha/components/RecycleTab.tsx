@@ -12,12 +12,10 @@ import {
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
 } from '../logic';
-import type { RecycleItem } from '../types';
 
 export function RecycleTab() {
   const [, setTick] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [scanningId, setScanningId] = useState<number | null>(null);
   const [qtyOverrides, setQtyOverrides] = useState<Record<number, number>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lastSummary, setLastSummary] = useState<string | null>(null);
@@ -89,29 +87,6 @@ export function RecycleTab() {
     }
     gachaStore.updateConfig({ recycleSelectedTitles: Array.from(next) });
     setConfirmOpen(false);
-  };
-
-  const scanSingleSsr = async (item: RecycleItem) => {
-    if (taskState.running || scanningId !== null) return;
-    setScanningId(item.titleId);
-    try {
-      const summary = await gachaStore.service.scanTitleMarket(item, {
-        todayRecyclePrice: todayPrice,
-        maxPages: 1,
-      });
-      gachaStore.setMarketSummary(summary);
-      appRuntime.log(
-        'info',
-        '回收',
-        summary.floorPrice !== null
-          ? `已比价「${item.name}」：地板 ${summary.floorPrice}（税后 ${summary.netFloorPrice}）`
-          : `已比价「${item.name}」：市场当前无在售`,
-      );
-    } catch (err) {
-      appRuntime.log('error', '回收', err instanceof Error ? err.message : String(err));
-    } finally {
-      setScanningId(null);
-    }
   };
 
   const scanMarketForSsr = async () => {
@@ -228,7 +203,7 @@ export function RecycleTab() {
             </div>
             <button
               class="lsb-btn sm"
-              disabled={loading || taskState.running || scanningId !== null || items.length === 0}
+              disabled={loading || taskState.running || items.length === 0}
               onClick={scanMarketForSsr}
             >
               比对市场价
@@ -241,7 +216,7 @@ export function RecycleTab() {
             <table class="lsb-table">
               <thead>
                 <tr>
-                  <th style={{ width: '34px' }}>
+                  <th class="col-center" style={{ width: '40px' }}>
                     <input
                       type="checkbox"
                       checked={allSelected}
@@ -255,9 +230,11 @@ export function RecycleTab() {
                     />
                   </th>
                   <th>SSR 称号</th>
-                  <th>可回收</th>
-                  <th style={{ width: '116px' }}>本次回收</th>
-                  <th>市场税后地板</th>
+                  <th class="col-center">可回收</th>
+                  <th class="col-center" style={{ width: '116px' }}>
+                    本次回收
+                  </th>
+                  <th class="col-center">市场税后地板</th>
                 </tr>
               </thead>
               <tbody>
@@ -265,7 +242,7 @@ export function RecycleTab() {
                   <SkeletonRows cols={5} rows={4} />
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={5} class="lsb-muted">
+                    <td colSpan={5} class="lsb-muted col-empty">
                       暂无可回收的未锁定 SSR 称号
                     </td>
                   </tr>
@@ -284,11 +261,10 @@ export function RecycleTab() {
                       todayPrice,
                       config.recycleMarketWarnDiff,
                     );
-                    const isRowScanning = scanningId === item.titleId;
 
                     return (
                       <tr key={item.titleId} class={!checked ? 'dimmed' : ''}>
-                        <td>
+                        <td class="col-center">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -299,7 +275,7 @@ export function RecycleTab() {
                         <td>
                           {item.icon} {item.name}
                         </td>
-                        <td>
+                        <td class="col-center">
                           <span class="lsb-row" style={{ gap: '6px' }}>
                             <span class="lsb-num">{item.available} 个</span>
                             {item.owned !== item.available && (
@@ -308,7 +284,7 @@ export function RecycleTab() {
                             {keep > 0 && <span class="lsb-pill info lsb-num">留 {keep}</span>}
                           </span>
                         </td>
-                        <td>
+                        <td class="col-center">
                           <NumberStepper
                             size="sm"
                             value={qty}
@@ -322,50 +298,31 @@ export function RecycleTab() {
                             }
                           />
                         </td>
-                        <td>
-                          {isRowScanning ? (
-                            <span class="lsb-muted lsb-title-inline">
-                              <Spinner size={12} /> 比价中
-                            </span>
-                          ) : summary ? (
-                            <button
-                              type="button"
-                              class="lsb-link-btn"
-                              disabled={taskState.running || scanningId !== null}
-                              title={
-                                summary.floorPrice !== null
-                                  ? `市场地板 ${summary.floorPrice} → 税后 ${netFloor}${diff !== null ? `（较回收 ${diff >= 0 ? `+${diff}` : diff}${marketWarn ? '，建议上架' : ''}）` : ''}，点击重新查询`
-                                  : '市场当前无在售，点击重新查询'
-                              }
-                              onClick={() => void scanSingleSsr(item)}
-                            >
-                              {summary.floorPrice !== null && netFloor !== null ? (
-                                <span class="lsb-row lsb-num" style={{ gap: '6px', flexWrap: 'nowrap' }}>
-                                  <span style={{ color: 'var(--lsb-text)', fontWeight: 500 }}>
-                                    {formatNumber(netFloor)}
+                        <td
+                          class="col-center"
+                          title={
+                            summary && summary.floorPrice !== null
+                              ? `市场地板 ${summary.floorPrice} → 税后 ${netFloor}${diff !== null ? `（较回收 ${diff >= 0 ? `+${diff}` : diff}${marketWarn ? '，建议上架' : ''}）` : ''}`
+                              : undefined
+                          }
+                        >
+                          {summary ? (
+                            summary.floorPrice !== null && netFloor !== null ? (
+                              <span class="lsb-row lsb-num" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                                <span style={{ fontWeight: 500 }}>{formatNumber(netFloor)}</span>
+                                {marketWarn && diff !== null ? (
+                                  <span class="lsb-pill warn">+{formatNumber(diff)}</span>
+                                ) : diff !== null ? (
+                                  <span class="lsb-muted">
+                                    {diff >= 0 ? `+${formatNumber(diff)}` : formatNumber(diff)}
                                   </span>
-                                  {marketWarn && diff !== null ? (
-                                    <span class="lsb-pill warn">+{formatNumber(diff)}</span>
-                                  ) : diff !== null ? (
-                                    <span class="lsb-muted">
-                                      {diff >= 0 ? `+${formatNumber(diff)}` : formatNumber(diff)}
-                                    </span>
-                                  ) : null}
-                                </span>
-                              ) : (
-                                <span class="lsb-muted">无在售</span>
-                              )}
-                            </button>
+                                ) : null}
+                              </span>
+                            ) : (
+                              <span class="lsb-muted">无在售</span>
+                            )
                           ) : (
-                            <button
-                              type="button"
-                              class="lsb-link-btn"
-                              disabled={taskState.running || scanningId !== null}
-                              title="点击单独比对该称号市场价"
-                              onClick={() => void scanSingleSsr(item)}
-                            >
-                              点击比价
-                            </button>
+                            <span class="lsb-muted">-</span>
                           )}
                         </td>
                       </tr>
@@ -411,9 +368,9 @@ export function RecycleTab() {
             <thead>
               <tr>
                 <th>称号</th>
-                <th>回收数量</th>
-                <th>剩余数量</th>
-                <th>预计到账</th>
+                <th class="col-center">回收数量</th>
+                <th class="col-center">剩余数量</th>
+                <th class="col-center">预计到账</th>
               </tr>
             </thead>
             <tbody>
@@ -427,9 +384,9 @@ export function RecycleTab() {
                       </span>
                     )}
                   </td>
-                  <td>{r.qty}</td>
-                  <td>{r.item.owned - r.qty}</td>
-                  <td>{formatNumber(r.reward)} 积分</td>
+                  <td class="col-center">{r.qty}</td>
+                  <td class="col-center">{r.item.owned - r.qty}</td>
+                  <td class="col-center">{formatNumber(r.reward)} 积分</td>
                 </tr>
               ))}
             </tbody>

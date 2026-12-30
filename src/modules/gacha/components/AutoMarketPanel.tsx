@@ -253,11 +253,11 @@ export function AutoMarketPanel() {
           <table class="lsb-table">
             <thead>
               <tr>
-                <th style={{ width: '56px' }}>开关</th>
+                <th class="col-center" style={{ width: '60px' }}>开关</th>
                 <th>称号与实时通道</th>
-                <th style={{ width: '104px' }}>调价底板价</th>
-                <th style={{ width: '104px' }}>抄底买入价</th>
-                <th style={{ width: '92px' }}>最大抄底数</th>
+                <th class="col-center" style={{ width: '114px' }}>调价底板价</th>
+                <th class="col-center" style={{ width: '114px' }}>抄底买入价</th>
+                <th class="col-center" style={{ width: '92px' }}>最大抄底数</th>
               </tr>
             </thead>
             <tbody>
@@ -283,7 +283,7 @@ export function AutoMarketPanel() {
 
                 return (
                   <tr key={t.name} class={rule.enabled ? '' : 'dimmed'}>
-                    <td>
+                    <td class="col-center">
                       <label class="lsb-switch blue" style={{ cursor: 'pointer' }}>
                         <input
                           type="checkbox"
@@ -329,7 +329,7 @@ export function AutoMarketPanel() {
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td class="col-center">
                       <NumberStepper
                         size="xs"
                         value={rule.floorPrice}
@@ -343,7 +343,7 @@ export function AutoMarketPanel() {
                         }
                       />
                     </td>
-                    <td>
+                    <td class="col-center">
                       <NumberStepper
                         size="xs"
                         value={rule.buyMaxPrice}
@@ -357,7 +357,7 @@ export function AutoMarketPanel() {
                         }
                       />
                     </td>
-                    <td>
+                    <td class="col-center">
                       <NumberStepper
                         size="xs"
                         value={rule.maxBuyQty}

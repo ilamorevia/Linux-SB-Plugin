@@ -1188,6 +1188,33 @@ table.lsb-table td {
   text-align: left;
   vertical-align: middle;
 }
+table.lsb-table th.col-center,
+table.lsb-table td.col-center {
+  text-align: center;
+}
+table.lsb-table th.col-right,
+table.lsb-table td.col-right {
+  text-align: right;
+}
+table.lsb-table td.col-empty {
+  text-align: center;
+  padding: 18px 12px;
+}
+table.lsb-table th input[type="checkbox"],
+table.lsb-table td input[type="checkbox"] {
+  vertical-align: middle;
+  margin: 0;
+}
+table.lsb-table td.col-center .lsb-row,
+table.lsb-table td.col-center .lsb-inline-input-group {
+  justify-content: center;
+}
+table.lsb-table td.col-center .lsb-cell-stack {
+  align-items: center;
+}
+table.lsb-table td.col-right .lsb-row {
+  justify-content: flex-end;
+}
 table.lsb-table td.align-top {
   vertical-align: top;
 }
@@ -1222,29 +1249,6 @@ table.lsb-table tr.dimmed {
 }
 table.lsb-table tr.dimmed:hover {
   opacity: 0.88;
-}
-.lsb-link-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 2px 4px;
-  margin: -2px -4px;
-  border-radius: 6px;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--lsb-accent);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  transition: background var(--lsb-dur-micro) ease, opacity var(--lsb-dur-micro) ease;
-}
-.lsb-link-btn:hover:not(:disabled) {
-  background: var(--lsb-accent-soft);
-}
-.lsb-link-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Rarity Tags */

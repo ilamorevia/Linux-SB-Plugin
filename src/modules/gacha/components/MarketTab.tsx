@@ -937,7 +937,7 @@ export function MarketTab() {
                 <table class="lsb-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '34px' }}>
+                      <th class="col-center" style={{ width: '40px' }}>
                         <input
                           type="checkbox"
                           checked={allCandidatesSelected}
@@ -952,8 +952,8 @@ export function MarketTab() {
                       </th>
                       <th>称号</th>
                       <th>近 3 档地板行情</th>
-                      <th style={{ width: '108px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
-                      <th style={{ width: '148px' }}>自动单价</th>
+                      <th class="col-center" style={{ width: '108px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
+                      <th class="col-center" style={{ width: '148px' }}>自动单价</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -961,7 +961,7 @@ export function MarketTab() {
                       <SkeletonRows cols={5} rows={4} />
                     ) : publishCandidates.length === 0 ? (
                       <tr>
-                        <td colSpan={5} class="lsb-muted">
+                        <td colSpan={5} class="lsb-muted col-empty">
                           暂无可上架的未锁定 SSR 或 R 级「反贼」称号
                         </td>
                       </tr>
@@ -1001,7 +1001,7 @@ export function MarketTab() {
 
                         return (
                           <tr key={item.name}>
-                            <td>
+                            <td class="col-center">
                               <input
                                 type="checkbox"
                                 checked={draft.selected}
@@ -1078,7 +1078,7 @@ export function MarketTab() {
                                 <span class="lsb-muted">未扫描</span>
                               )}
                             </td>
-                            <td class="align-top">
+                            <td class="col-center">
                               <div class="lsb-cell-stack">
                                 <NumberStepper
                                   size="sm"
@@ -1108,7 +1108,7 @@ export function MarketTab() {
                                 )}
                               </div>
                             </td>
-                            <td class="align-top">
+                            <td class="col-center">
                               <div class="lsb-cell-stack">
                                 <div class="lsb-inline-input-group">
                                   <NumberStepper
@@ -1184,9 +1184,9 @@ export function MarketTab() {
                     <thead>
                       <tr>
                         <th>称号</th>
-                        <th>地板 (税后)</th>
-                        <th>近 3 档深度</th>
-                        <th>在售总量</th>
+                        <th class="col-center">地板 (税后)</th>
+                        <th class="col-center">近 3 档深度</th>
+                        <th class="col-center">在售总量</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1195,12 +1195,12 @@ export function MarketTab() {
                           <td>
                             <span class={`lsb-rarity ${s.rarity}`}>{RARITY_LABELS[s.rarity]}</span> {s.icon} {s.name}
                           </td>
-                          <td>
+                          <td class="col-center">
                             {s.floorPrice !== null
                               ? `${formatNumber(s.floorPrice)} (${formatNumber(s.netFloorPrice ?? 0)})`
                               : '无在售'}
                           </td>
-                          <td class="lsb-depth-line">
+                          <td class="lsb-depth-line col-center">
                             {s.levels.length > 0
                               ? s.levels
                                   .slice(0, 3)
@@ -1208,7 +1208,7 @@ export function MarketTab() {
                                   .join(' · ')
                               : '-'}
                           </td>
-                          <td>
+                          <td class="col-center">
                             {s.totalRemaining} ({s.totalListings}单)
                           </td>
                         </tr>
@@ -1273,10 +1273,10 @@ export function MarketTab() {
                 <thead>
                   <tr>
                     <th>称号 / 单号</th>
-                    <th>单价</th>
-                    <th>剩余 / 总量</th>
-                    <th>状态与比对</th>
-                    <th>操作</th>
+                    <th class="col-center">单价</th>
+                    <th class="col-center">剩余 / 总量</th>
+                    <th class="col-center">状态与比对</th>
+                    <th class="col-center">操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1284,7 +1284,7 @@ export function MarketTab() {
                     <SkeletonRows cols={5} rows={4} />
                   ) : visibleListingsChecked.length === 0 ? (
                     <tr>
-                      <td colSpan={5} class="lsb-muted">
+                      <td colSpan={5} class="lsb-muted col-empty">
                         当前没有在售排单
                       </td>
                     </tr>
@@ -1298,10 +1298,10 @@ export function MarketTab() {
                           </div>
                           <div class="lsb-muted">{l.orderCode}</div>
                         </td>
-                        <td>
+                        <td class="col-center">
                           <strong>{formatNumber(l.unitPrice)}</strong>
                         </td>
-                        <td>
+                        <td class="col-center">
                           {l.isActive ? (
                             <div>
                               <strong>剩 {formatNumber(l.remaining)}</strong>
@@ -1315,7 +1315,7 @@ export function MarketTab() {
                             </div>
                           )}
                         </td>
-                        <td>
+                        <td class="col-center">
                           {!l.isActive ? (
                             <span class="lsb-pill neutral">{l.status || '已结束'}</span>
                           ) : l.marketFloorPrice !== null ? (
@@ -1332,7 +1332,7 @@ export function MarketTab() {
                             <span class="lsb-pill info">在售</span>
                           )}
                         </td>
-                        <td>
+                        <td class="col-center">
                           {l.isActive ? (
                             <button
                               class="lsb-btn sm danger-soft"
@@ -1434,11 +1434,11 @@ export function MarketTab() {
                   <tr>
                     <th>类型 / 订单</th>
                     <th>称号</th>
-                    <th>数量</th>
-                    <th>单价</th>
-                    <th>总价</th>
-                    <th>扣税</th>
-                    <th>本号变动</th>
+                    <th class="col-center">数量</th>
+                    <th class="col-center">单价</th>
+                    <th class="col-center">总价</th>
+                    <th class="col-center">扣税</th>
+                    <th class="col-right">本号变动</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1446,7 +1446,7 @@ export function MarketTab() {
                     <SkeletonRows cols={7} rows={5} />
                   ) : filteredOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={7} class="lsb-muted">
+                      <td colSpan={7} class="lsb-muted col-empty">
                         暂无匹配的交易记录
                       </td>
                     </tr>
@@ -1468,13 +1468,13 @@ export function MarketTab() {
                           <span class={`lsb-rarity ${o.rarity}`}>{RARITY_LABELS[o.rarity]}</span> {o.icon} {o.name}
                           {o.serial ? ` #${o.serial}` : ''}
                         </td>
-                        <td>{formatNumber(o.quantity)}</td>
-                        <td>
+                        <td class="col-center">{formatNumber(o.quantity)}</td>
+                        <td class="col-center">
                           <strong>{formatUnitPrice(o.unitPrice)}</strong>
                         </td>
-                        <td>{formatNumber(o.totalPrice)}</td>
-                        <td class="lsb-muted">{formatNumber(o.tax)}</td>
-                        <td>
+                        <td class="col-center">{formatNumber(o.totalPrice)}</td>
+                        <td class="lsb-muted col-center">{formatNumber(o.tax)}</td>
+                        <td class="col-right">
                           <strong
                             style={{
                               color: o.side === 'sell' ? 'var(--lsb-success)' : 'var(--lsb-danger)',
@@ -1521,9 +1521,9 @@ export function MarketTab() {
             <thead>
               <tr>
                 <th>称号</th>
-                <th>上架数量</th>
-                <th>单价 / 时长</th>
-                <th>税后预计</th>
+                <th class="col-center">上架数量</th>
+                <th class="col-center">单价 / 时长</th>
+                <th class="col-center">税后预计</th>
               </tr>
             </thead>
             <tbody>
@@ -1542,13 +1542,13 @@ export function MarketTab() {
                       </div>
                     ))}
                   </td>
-                  <td>
+                  <td class="col-center">
                     <strong>{formatNumber(effectiveQty)}</strong>
                   </td>
-                  <td>
+                  <td class="col-center">
                     {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
                   </td>
-                  <td>{formatNumber(netTotal)}</td>
+                  <td class="col-center">{formatNumber(netTotal)}</td>
                 </tr>
               ))}
             </tbody>
