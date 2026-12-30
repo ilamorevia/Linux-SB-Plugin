@@ -5,6 +5,7 @@ import {
   parseMarketMinePage,
   parseMarketOrdersPage,
   parseMarketPage,
+  parseModalConfirmForm,
   parsePointsBalance,
   parseProfilePage,
   parsePullResultFromHtml,
@@ -194,6 +195,26 @@ describe('gacha HTML parsers (verified against linux.sb DOM)', () => {
       instanceField: undefined,
     });
     expect(parsed.items[1].unequipForm).toBeUndefined();
+
+    const confirmModal = parseModalConfirmForm(`
+      <div>当前正在佩戴聚宝盆/专属称号，切换后将中断当前权益，确认继续？</div>
+      <form method="post" action="/gacha_equip">
+        <input type="hidden" name="_csrf" value="abc">
+        <input type="hidden" name="title_id" value="24">
+        <input type="hidden" name="instance_id" value="1002">
+        <input type="hidden" name="jubaopen_confirm" value="1">
+        <button type="submit">确认切换</button>
+      </form>
+    `);
+    expect(confirmModal).toEqual({
+      action: '/gacha_equip',
+      fields: [
+        ['title_id', '24'],
+        ['instance_id', '1002'],
+        ['jubaopen_confirm', '1'],
+      ],
+      text: '当前正在佩戴聚宝盆/专属称号，切换后将中断当前权益，确认继续？',
+    });
   });
 
   it('parses /gacha_forge_center material cards and live form source_rarity values', () => {

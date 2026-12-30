@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { pluginRegistry } from '../../../core/registry';
 import { appRuntime } from '../../../core/runtime';
+import { SiteRequestError } from '../../../core/siteClient';
 import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../../../core/storage';
 import { downloadTextFile } from '../../../core/utils';
+import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
@@ -14,6 +16,7 @@ import {
   isUrInstanceProtected,
   makeUrProtectKey,
 } from '../logic';
+import { parseModalConfirmForm } from '../parsers';
 import {
   DEFAULT_RECYCLE_ALLOWED_TITLES,
   OFFICIAL_SSR_TITLES,
@@ -53,6 +56,16 @@ export function SettingsTab() {
   const [titleFilter, setTitleFilter] = useState<'all' | 'owned'>('all');
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [equippingKey, setEquippingKey] = useState<string | null>(null);
+  const [pendingEquipConfirm, setPendingEquipConfirm] = useState<{
+    title: string;
+    message: string;
+    actionLabel: string;
+    actionKey: string;
+    targetName: string;
+    targetRarity?: ProfileTitleItem['rarity'];
+    mode: 'equip' | 'unequip';
+    submit: () => Promise<import('../../../core/types').AjaxResponse>;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -214,29 +227,131 @@ export function SettingsTab() {
 
   const equippedProfileItem = profileItems.find((item) => item.equipped) ?? null;
 
+  const detectServerConfirm = (
+    res: import('../../../core/types').AjaxResponse,
+  ): { title: string; message: string; modalForm?: ReturnType<typeof parseModalConfirmForm> } | null => {
+    if (res.modal?.html) {
+      const modalForm = parseModalConfirmForm(res.modal.html);
+      if (modalForm || /jubaopen|聚宝盆|确认/i.test(res.modal.html)) {
+        return {
+          title: res.modal.title || '确认切换称号',
+          message:
+            modalForm?.text ||
+            '当前佩戴的称号含专属/聚宝盆相关权益，切换或卸下需要二次确认。确定继续吗？',
+          modalForm,
+        };
+      }
+    }
+    const rawObj = res.raw && typeof res.raw === 'object' ? (res.raw as Record<string, unknown>) : null;
+    if (
+      rawObj &&
+      (rawObj.need_confirm ||
+        rawObj.needs_confirm ||
+        rawObj.confirm ||
+        rawObj.jubaopen_confirm ||
+        rawObj.require_jubaopen_confirm)
+    ) {
+      return {
+        title: '确认切换称号',
+        message:
+          (typeof rawObj.confirm_message === 'string' && rawObj.confirm_message) ||
+          (typeof rawObj.message === 'string' && rawObj.message) ||
+          '当前佩戴的称号含聚宝盆/专属权益，继续操作将发送确认标记（jubaopen_confirm=1）。确定继续吗？',
+      };
+    }
+    return null;
+  };
+
   const handleEquip = async (
     actionKey: string,
     profile: ProfileTitleItem,
     instanceId?: string,
     serial?: string,
+    confirmed = false,
   ) => {
     if (equippingKey || taskState.running) return;
     setEquippingKey(actionKey);
     try {
-      const res = await gachaStore.service.equipTitle({ item: profile, instanceId, serial });
+      const extraFields: Array<[string, string]> | undefined = confirmed
+        ? [['jubaopen_confirm', '1']]
+        : undefined;
+      const res = await gachaStore.service.equipTitle({
+        item: profile,
+        instanceId,
+        serial,
+        extraFields,
+      });
       const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
       const serverNote = res.message || res.tip;
+
+      if (!res.dryRun && !confirmed) {
+        const confirmPrompt = detectServerConfirm(res);
+        if (confirmPrompt) {
+          setPendingEquipConfirm({
+            title: confirmPrompt.title,
+            message: confirmPrompt.message,
+            actionLabel: `确认佩戴「${profile.name}${serialTag}」`,
+            actionKey,
+            targetName: `${profile.name}${serialTag}`,
+            targetRarity: profile.rarity,
+            mode: 'equip',
+            submit: () =>
+              confirmPrompt.modalForm
+                ? gachaStore.service.submitProfileForm(
+                    confirmPrompt.modalForm.action,
+                    confirmPrompt.modalForm.fields,
+                    `佩戴称号「${profile.name}${serialTag}」`,
+                  )
+                : gachaStore.service.equipTitle({
+                    item: profile,
+                    instanceId,
+                    serial,
+                    extraFields: [['jubaopen_confirm', '1']],
+                  }),
+          });
+          return;
+        }
+      }
+
       if (!res.dryRun) {
         const fresh = await gachaStore.service.fetchProfile();
         gachaStore.setProfileData(fresh.items, fresh.balance);
         const nowEquipped = fresh.items.find(
           (i) => i.name === profile.name && i.rarity === profile.rarity && i.equipped,
         );
-        if (!nowEquipped) {
+        const serialMatched =
+          !serial ||
+          !nowEquipped ||
+          !nowEquipped.serial ||
+          nowEquipped.serial === serial.replace(/^#/, '') ||
+          (instanceId && nowEquipped.equippedInstanceId === instanceId);
+
+        if (!nowEquipped || !serialMatched) {
+          if (!confirmed) {
+            setPendingEquipConfirm({
+              title: '确认切换佩戴称号',
+              message:
+                serverNote ||
+                '当前佩戴的称号可能需要二次确认（如聚宝盆/专属权益确认）才能切换。是否携带确认标记重新提交？',
+              actionLabel: `确认佩戴「${profile.name}${serialTag}」`,
+              actionKey,
+              targetName: `${profile.name}${serialTag}`,
+              targetRarity: profile.rarity,
+              mode: 'equip',
+              submit: () =>
+                gachaStore.service.equipTitle({
+                  item: profile,
+                  instanceId,
+                  serial,
+                  extraFields: [['jubaopen_confirm', '1']],
+                }),
+            });
+            return;
+          }
           appRuntime.log(
             'warn',
             '设置',
-            `佩戴「${profile.name}${serialTag}」后站内状态未变更${serverNote ? `（${serverNote}）` : '，请查看日志详情'}`,
+            `佩戴「${profile.name}${serialTag}」后站内状态未变更${serverNote ? `（${serverNote}）` : ''}`,
             res.raw,
           );
           return;
@@ -248,18 +363,123 @@ export function SettingsTab() {
         `${res.dryRun ? '[模拟] ' : ''}已佩戴称号「${profile.name}${serialTag}」${serverNote ? `（${serverNote}）` : ''}`,
       );
     } catch (err) {
+      if (!confirmed && err instanceof SiteRequestError) {
+        const rawStr = typeof err.response === 'string' ? err.response : JSON.stringify(err.response ?? '');
+        if (/jubaopen|聚宝盆|二次确认|确认切换/i.test(`${err.message} ${rawStr}`)) {
+          const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
+          setPendingEquipConfirm({
+            title: '确认切换佩戴称号',
+            message: err.message || '当前佩戴的称号含聚宝盆/专属权益，继续切换需要二次确认。',
+            actionLabel: `确认佩戴「${profile.name}${serialTag}」`,
+            actionKey,
+            targetName: `${profile.name}${serialTag}`,
+            targetRarity: profile.rarity,
+            mode: 'equip',
+            submit: () =>
+              gachaStore.service.equipTitle({
+                item: profile,
+                instanceId,
+                serial,
+                extraFields: [['jubaopen_confirm', '1']],
+              }),
+          });
+          return;
+        }
+      }
       appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
     } finally {
       setEquippingKey(null);
     }
   };
 
-  const handleUnequip = async (actionKey: string, profile: ProfileTitleItem, serial?: string) => {
+  const handleUnequip = async (
+    actionKey: string,
+    profile: ProfileTitleItem,
+    serial?: string,
+    confirmed = false,
+  ) => {
     if (equippingKey || taskState.running) return;
     setEquippingKey(actionKey);
     try {
-      const res = await gachaStore.service.unequipTitle({ item: profile, serial });
+      const extraFields: Array<[string, string]> | undefined = confirmed
+        ? [['jubaopen_confirm', '1']]
+        : undefined;
+      const res = await gachaStore.service.unequipTitle({ item: profile, serial, extraFields });
       const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
+      const serverNote = res.message || res.tip;
+
+      if (!res.dryRun && !confirmed) {
+        const confirmPrompt = detectServerConfirm(res);
+        if (confirmPrompt) {
+          setPendingEquipConfirm({
+            title: confirmPrompt.title,
+            message: confirmPrompt.message,
+            actionLabel: `确认卸下「${profile.name}${serialTag}」`,
+            actionKey,
+            targetName: `${profile.name}${serialTag}`,
+            targetRarity: profile.rarity,
+            mode: 'unequip',
+            submit: () =>
+              confirmPrompt.modalForm
+                ? gachaStore.service.submitProfileForm(
+                    confirmPrompt.modalForm.action,
+                    confirmPrompt.modalForm.fields,
+                    `卸下称号「${profile.name}${serialTag}」`,
+                  )
+                : gachaStore.service.unequipTitle({
+                    item: profile,
+                    serial,
+                    extraFields: [['jubaopen_confirm', '1']],
+                  }),
+          });
+          return;
+        }
+      }
+
+      if (!res.dryRun) {
+        const fresh = await gachaStore.service.fetchProfile();
+        gachaStore.setProfileData(fresh.items, fresh.balance);
+        const stillEquipped = fresh.items.some((i) => i.equipped);
+        if (stillEquipped && !confirmed) {
+          setPendingEquipConfirm({
+            title: '确认卸下称号',
+            message:
+              serverNote ||
+              '卸下当前称号可能需要聚宝盆/权益二次确认。是否携带确认标记重新提交？',
+            actionLabel: `确认卸下「${profile.name}${serialTag}」`,
+            actionKey,
+            targetName: `${profile.name}${serialTag}`,
+            targetRarity: profile.rarity,
+            mode: 'unequip',
+            submit: () =>
+              gachaStore.service.unequipTitle({
+                item: profile,
+                serial,
+                extraFields: [['jubaopen_confirm', '1']],
+              }),
+          });
+          return;
+        }
+      }
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '设置',
+        `${res.dryRun ? '[模拟] ' : ''}已卸下称号「${profile.name}${serialTag}」${serverNote ? `（${serverNote}）` : ''}`,
+      );
+    } catch (err) {
+      appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
+    } finally {
+      setEquippingKey(null);
+    }
+  };
+
+  const executePendingEquipConfirm = async () => {
+    if (!pendingEquipConfirm || equippingKey || taskState.running) return;
+    const task = pendingEquipConfirm;
+    setPendingEquipConfirm(null);
+    setEquippingKey(task.actionKey);
+    try {
+      const res = await task.submit();
       const serverNote = res.message || res.tip;
       if (!res.dryRun) {
         const fresh = await gachaStore.service.fetchProfile();
@@ -268,7 +488,7 @@ export function SettingsTab() {
       appRuntime.log(
         res.dryRun ? 'dryrun' : 'success',
         '设置',
-        `${res.dryRun ? '[模拟] ' : ''}已卸下称号「${profile.name}${serialTag}」${serverNote ? `（${serverNote}）` : ''}`,
+        `${res.dryRun ? '[模拟] ' : ''}${task.mode === 'equip' ? '已佩戴' : '已卸下'}称号「${task.targetName}」${serverNote ? `（${serverNote}）` : ''}`,
       );
     } catch (err) {
       appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
@@ -1047,6 +1267,25 @@ export function SettingsTab() {
         </>
         )}
       </div>
+
+      <ConfirmModal
+        open={pendingEquipConfirm !== null}
+        title={pendingEquipConfirm?.title || '确认操作'}
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setPendingEquipConfirm(null)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setPendingEquipConfirm(null)}>
+              取消
+            </button>
+            <button class="lsb-btn warn" onClick={() => void executePendingEquipConfirm()}>
+              {pendingEquipConfirm?.actionLabel || '确认继续'}
+            </button>
+          </>
+        }
+      >
+        <div class="lsb-alert warn">{pendingEquipConfirm?.message}</div>
+      </ConfirmModal>
     </div>
   );
 }

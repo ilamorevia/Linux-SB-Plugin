@@ -178,6 +178,37 @@ function classifyProfileForm(form: HTMLFormElement): 'equip' | 'unequip' | null 
   return null;
 }
 
+export interface ModalConfirmFormSpec {
+  action: string;
+  fields: Array<[string, string]>;
+  text: string;
+}
+
+/**
+ * Parse a server-returned confirmation modal HTML (e.g. jubaopen_confirm when switching
+ * away from a passive-perk title on /gacha_equip or /gacha_unequip).
+ */
+export function parseModalConfirmForm(modalHtml: string): ModalConfirmFormSpec | null {
+  if (!modalHtml || !modalHtml.trim()) return null;
+  const doc = new DOMParser().parseFromString(modalHtml, 'text/html');
+  const form = doc.querySelector<HTMLFormElement>('form[action]');
+  if (!form) return null;
+  const spec = extractFormSpec(form, doc);
+  if (!spec) return null;
+
+  const clone = doc.body.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('form, script, style, button').forEach((el) => el.remove());
+  const text = (clone.textContent || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    action: spec.action,
+    fields: spec.fields,
+    text,
+  };
+}
+
 export function parseProfilePage(doc: Document): { balance: number | null; items: ProfileTitleItem[] } {
   const balance = parsePointsBalance(doc);
   const items: ProfileTitleItem[] = [];

@@ -334,6 +334,7 @@ export class GachaService {
       item: ProfileTitleItem;
       instanceId?: string;
       serial?: string;
+      extraFields?: Array<[string, string]>;
     },
     controller?: TaskController,
   ): Promise<AjaxResponse> {
@@ -348,6 +349,13 @@ export class GachaService {
       if (idx >= 0) fields[idx] = [targetKey, params.instanceId];
       else fields.push([targetKey, params.instanceId]);
     }
+    if (params.extraFields) {
+      for (const [k, v] of params.extraFields) {
+        const idx = fields.findIndex(([fk]) => fk === k);
+        if (idx >= 0) fields[idx] = [k, v];
+        else fields.push([k, v]);
+      }
+    }
     const serialTag = params.serial ? ` #${params.serial.replace(/^#/, '')}` : '';
     return this.client.postForm(form.action, fields, {
       controller,
@@ -361,6 +369,7 @@ export class GachaService {
     params: {
       item: ProfileTitleItem;
       serial?: string;
+      extraFields?: Array<[string, string]>;
     },
     controller?: TaskController,
   ): Promise<AjaxResponse> {
@@ -368,17 +377,35 @@ export class GachaService {
     if (!form) {
       throw new Error(`未在站内背包页面检测到「${params.item.name}」的卸下表单，请先点击「同步背包」重试`);
     }
+    const fields: Array<[string, string]> = form.fields.map(([k, v]): [string, string] => [k, v]);
+    if (params.extraFields) {
+      for (const [k, v] of params.extraFields) {
+        const idx = fields.findIndex(([fk]) => fk === k);
+        if (idx >= 0) fields[idx] = [k, v];
+        else fields.push([k, v]);
+      }
+    }
     const serialTag = params.serial ? ` #${params.serial.replace(/^#/, '')}` : '';
-    return this.client.postForm(
-      form.action,
-      form.fields.map(([k, v]): [string, string] => [k, v]),
-      {
-        controller,
-        csrfFallbackPath: '/gacha_profile',
-        module: 'gacha-profile',
-        actionLabel: `卸下称号「${params.item.name}${serialTag}」`,
-      },
-    );
+    return this.client.postForm(form.action, fields, {
+      controller,
+      csrfFallbackPath: '/gacha_profile',
+      module: 'gacha-profile',
+      actionLabel: `卸下称号「${params.item.name}${serialTag}」`,
+    });
+  }
+
+  async submitProfileForm(
+    action: string,
+    fields: Array<[string, string]>,
+    actionLabel: string,
+    controller?: TaskController,
+  ): Promise<AjaxResponse> {
+    return this.client.postForm(action, fields, {
+      controller,
+      csrfFallbackPath: '/gacha_profile',
+      module: 'gacha-profile',
+      actionLabel,
+    });
   }
 
   async buyListing(
