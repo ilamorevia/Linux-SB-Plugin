@@ -22,7 +22,11 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
   const [activeTabId, setActiveTabId] = useState<string>(initialTabId || tabs[0]?.id || '');
   const [showLogs, setShowLogs] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const [isDraggingFab, setIsDraggingFab] = useState(false);
   const [localCollapsed, setLocalCollapsed] = useState<boolean>(initialCollapsed ?? false);
+  const panelRef = useRef<HTMLElement>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const suppressFabClickRef = useRef(false);
   const dragRef = useRef<{ startX: number; startY: number; right: number; bottom: number } | null>(null);
 
   useEffect(() => {
@@ -51,6 +55,66 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
     } else {
       appRuntime.updateSettings({ panelCollapsed: collapsed });
     }
+  };
+
+  // Auto-collapse to floating pill when clicking outside the expanded panel
+  useEffect(() => {
+    if (isCollapsed) return;
+    const onOutsideMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (dragRef.current || isResizing) return;
+      const panelEl = panelRef.current;
+      if (!panelEl) return;
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      if (path.includes(panelEl)) return;
+      if (e.target instanceof Node && panelEl.contains(e.target)) return;
+      setCollapsed(true);
+    };
+    window.addEventListener('mousedown', onOutsideMouseDown, true);
+    return () => window.removeEventListener('mousedown', onOutsideMouseDown, true);
+  }, [isCollapsed, isResizing, useLocalCollapse]);
+
+  const onFabMouseDown = (e: MouseEvent) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startRight = settings.panelPosition.right;
+    const startBottom = settings.panelPosition.bottom;
+    const fabW = fabRef.current?.offsetWidth ?? 160;
+    const fabH = fabRef.current?.offsetHeight ?? 42;
+    let moved = false;
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved) {
+        if (Math.hypot(dx, dy) < 4) return;
+        moved = true;
+        setIsDraggingFab(true);
+      }
+      const maxRight = Math.max(8, window.innerWidth - fabW - 8);
+      const maxBottom = Math.max(8, window.innerHeight - fabH - 8);
+      const nextRight = Math.max(8, Math.min(maxRight, startRight - dx));
+      const nextBottom = Math.max(8, Math.min(maxBottom, startBottom - dy));
+      appRuntime.updateSettings({
+        panelPosition: { right: Math.round(nextRight), bottom: Math.round(nextBottom) },
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      if (moved) {
+        suppressFabClickRef.current = true;
+        setIsDraggingFab(false);
+        window.setTimeout(() => {
+          suppressFabClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
   };
 
   const onDragStart = (e: MouseEvent) => {
@@ -147,8 +211,11 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
     bottom: `${settings.panelPosition.bottom}px`,
   };
 
+  const renderedPanelW = Math.min(settings.panelDimensions.width, Math.max(PANEL_MIN_WIDTH, window.innerWidth - 20));
+  const renderedPanelH = Math.min(settings.panelDimensions.height, Math.max(PANEL_MIN_HEIGHT, window.innerHeight - 20));
   const panelStyle = {
-    ...posStyle,
+    right: `${Math.max(8, Math.min(Math.max(8, window.innerWidth - renderedPanelW - 8), settings.panelPosition.right))}px`,
+    bottom: `${Math.max(8, Math.min(Math.max(8, window.innerHeight - renderedPanelH - 8), settings.panelPosition.bottom))}px`,
     width: `${settings.panelDimensions.width}px`,
     height: `${settings.panelDimensions.height}px`,
   };
@@ -190,9 +257,17 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
     <div class={`lsb-root ${theme === 'dark' ? 'theme-dark' : 'theme-light'}`}>
       {isCollapsed ? (
         <button
-          class="lsb-fab"
+          ref={fabRef}
+          class={`lsb-fab ${isDraggingFab ? 'dragging' : ''}`}
           style={posStyle}
-          onClick={() => setCollapsed(false)}
+          onMouseDown={onFabMouseDown}
+          onClick={() => {
+            if (suppressFabClickRef.current) {
+              suppressFabClickRef.current = false;
+              return;
+            }
+            setCollapsed(false);
+          }}
         >
           <span class="lsb-app-icon" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
           <span>Linux SB 助手</span>
@@ -206,6 +281,7 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
         </button>
       ) : (
         <section
+          ref={panelRef}
           class={`lsb-panel ${isCompactWidth ? 'size-compact' : 'size-wide'} ${isResizing ? '' : 'anim-size'}`}
           style={panelStyle}
           aria-label="Linux SB 助手控制面板"

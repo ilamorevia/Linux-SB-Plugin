@@ -102,8 +102,9 @@ export const SHADOW_STYLES = `
   letter-spacing: -0.01em;
   border: 0.5px solid var(--lsb-separator);
   box-shadow: var(--lsb-shadow), var(--lsb-inner-highlight);
-  cursor: pointer;
+  cursor: grab;
   user-select: none;
+  touch-action: none;
   transform-origin: center;
   animation: lsb-fab-enter var(--lsb-dur-med) var(--lsb-ease-spring);
   transition:
@@ -122,6 +123,14 @@ export const SHADOW_STYLES = `
 .lsb-fab:active {
   transform: translateY(0) scaleX(1.035) scaleY(0.94);
   transition-duration: 90ms;
+}
+.lsb-fab.dragging,
+.lsb-fab.dragging:hover,
+.lsb-fab.dragging:active {
+  cursor: grabbing;
+  transition: none;
+  transform: scale(1.03);
+  background: var(--lsb-surface-solid);
 }
 .lsb-fab-dot {
   width: 8px;
@@ -239,26 +248,6 @@ export const SHADOW_STYLES = `
   width: 14px;
   height: 14px;
   cursor: nwse-resize;
-}
-.lsb-resize-nw::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 6px;
-  height: 6px;
-  border-top: 1.5px solid var(--lsb-text-tertiary);
-  border-left: 1.5px solid var(--lsb-text-tertiary);
-  border-top-left-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-.lsb-panel:hover .lsb-resize-nw::after {
-  opacity: 0.55;
-}
-.lsb-resize-nw:hover::after {
-  opacity: 1 !important;
-  border-color: var(--lsb-accent);
 }
 
 /* macOS-inspired Minimalist Header */
