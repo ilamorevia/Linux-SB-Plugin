@@ -128,6 +128,73 @@ describe('gacha HTML parsers (verified against linux.sb DOM)', () => {
     });
   });
 
+  it('extracts equip & unequip forms and UR instance selector from /gacha_profile', () => {
+    const doc = makeDoc(`
+      <div class="gacha-profile-item is-equipped">
+        <div class="gacha-profile-badge">
+          <span class="gacha-title-badge gacha-title-ur">
+            <span class="gacha-title-icon">🎲</span>
+            <span class="gacha-title-name">非必要不抽奖</span>
+            <span class="gacha-title-rarity">720</span>
+          </span>
+        </div>
+        <form method="post" action="/gacha_equip">
+          <input type="hidden" name="csrf_token" value="secret">
+          <input type="hidden" name="title_id" value="24">
+          <select name="instance_id">
+            <option value="1317" selected>#720</option>
+            <option value="1318">#062</option>
+          </select>
+          <button type="submit">切换佩戴</button>
+        </form>
+        <form method="post" action="/gacha_unequip">
+          <input type="hidden" name="csrf_token" value="secret">
+          <button type="submit">卸下</button>
+        </form>
+        <form method="post" action="/gacha_lock">
+          <input type="hidden" name="title_id" value="24">
+          <button type="submit">解锁</button>
+        </form>
+      </div>
+      <div class="gacha-profile-item">
+        <div class="gacha-profile-badge">
+          <span class="gacha-title-badge gacha-title-ssr">
+            <span class="gacha-title-icon">💰</span>
+            <span class="gacha-title-name">富可敌国</span>
+            <span class="gacha-title-rarity">SSR</span>
+          </span>
+        </div>
+        <form method="post" action="/gacha_equip">
+          <input type="hidden" name="title_id" value="21">
+          <button type="submit">佩戴</button>
+        </form>
+      </div>
+    `);
+
+    const parsed = parseProfilePage(doc);
+    expect(parsed.items).toHaveLength(2);
+    expect(parsed.items[0].equippedInstanceId).toBe('1317');
+    expect(parsed.items[0].equipForm).toEqual({
+      action: '/gacha_equip',
+      fields: [
+        ['title_id', '24'],
+        ['instance_id', '1317'],
+      ],
+      instanceField: 'instance_id',
+    });
+    expect(parsed.items[0].unequipForm).toEqual({
+      action: '/gacha_unequip',
+      fields: [],
+      instanceField: undefined,
+    });
+    expect(parsed.items[1].equipForm).toEqual({
+      action: '/gacha_equip',
+      fields: [['title_id', '21']],
+      instanceField: undefined,
+    });
+    expect(parsed.items[1].unequipForm).toBeUndefined();
+  });
+
   it('parses /gacha_forge_center material cards and live form source_rarity values', () => {
     const doc = makeDoc(`
       <form id="gachaForgen" method="post" action="/gacha_forge">

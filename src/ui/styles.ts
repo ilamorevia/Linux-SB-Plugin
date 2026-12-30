@@ -1447,6 +1447,177 @@ table.lsb-table tr.dimmed {
   gap: 8px;
 }
 
+/* My Titles Grouped Card Showcase (UR / SSR / SR / R / N) */
+.lsb-equipped-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--lsb-fill);
+  border: 0.5px solid var(--lsb-separator-subtle);
+}
+.lsb-equipped-bar.active {
+  background: linear-gradient(90deg, var(--lsb-accent-soft) 0%, var(--lsb-fill) 100%);
+  border-color: rgba(0, 122, 255, 0.22);
+}
+.lsb-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: var(--lsb-fill);
+  border: 0.5px solid var(--lsb-separator-subtle);
+}
+.lsb-title-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lsb-title-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.lsb-title-grid.compact {
+  grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));
+}
+.lsb-title-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--lsb-surface-solid);
+  border: 0.5px solid var(--lsb-separator);
+  border-left: 3px solid var(--lsb-separator);
+  box-shadow: var(--lsb-inner-highlight);
+  transition:
+    transform var(--lsb-dur-micro) var(--lsb-ease-spring),
+    border-color var(--lsb-dur-micro) ease,
+    box-shadow var(--lsb-dur-med) var(--lsb-ease-out);
+}
+.lsb-title-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06), var(--lsb-inner-highlight);
+}
+.lsb-title-card.rarity-ur { border-left-color: #ff2d55; }
+.lsb-title-card.rarity-ssr { border-left-color: #f59e0b; }
+.lsb-title-card.rarity-sr { border-left-color: #af52de; }
+.lsb-title-card.rarity-r { border-left-color: #007aff; }
+.lsb-title-card.rarity-n { border-left-color: #8e8e93; }
+.lsb-title-card.is-equipped {
+  border-color: var(--lsb-accent);
+  border-left-width: 3px;
+  box-shadow: 0 0 0 2px var(--lsb-accent-soft), var(--lsb-inner-highlight);
+}
+.lsb-title-card.is-unowned {
+  opacity: 0.72;
+}
+.lsb-title-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.lsb-title-card-name {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.lsb-title-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.lsb-title-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--lsb-separator-subtle);
+}
+.lsb-mini-btn {
+  appearance: none;
+  border: 0.5px solid var(--lsb-separator);
+  background: var(--lsb-fill);
+  color: var(--lsb-text);
+  border-radius: 6px;
+  padding: 2.5px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition:
+    background var(--lsb-dur-micro) ease,
+    color var(--lsb-dur-micro) ease,
+    border-color var(--lsb-dur-micro) ease,
+    transform var(--lsb-dur-micro) var(--lsb-ease-spring);
+}
+.lsb-mini-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.lsb-mini-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.lsb-mini-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.lsb-mini-btn.equip {
+  background: var(--lsb-accent-soft);
+  border-color: transparent;
+  color: var(--lsb-accent);
+}
+.lsb-mini-btn.equip:hover:not(:disabled) {
+  background: var(--lsb-accent);
+  color: #ffffff;
+}
+.lsb-mini-btn.unequip {
+  background: var(--lsb-success-soft);
+  border-color: transparent;
+  color: var(--lsb-success);
+}
+.lsb-mini-btn.unequip:hover:not(:disabled) {
+  background: var(--lsb-warn-soft);
+  color: var(--lsb-warn);
+}
+.lsb-mini-btn.protect-on {
+  background: var(--lsb-danger-soft);
+  border-color: transparent;
+  color: var(--lsb-danger);
+}
+.lsb-mini-btn.protect-ur-on {
+  background: var(--lsb-dry-soft);
+  border-color: transparent;
+  color: var(--lsb-dry);
+}
+.lsb-mini-btn.protect-off {
+  background: var(--lsb-fill);
+  border-color: transparent;
+  color: var(--lsb-text-secondary);
+}
+.lsb-mini-btn.protect-off:hover:not(:disabled) {
+  color: var(--lsb-text);
+  background: var(--lsb-fill-hover);
+}
+
 /* Subtle Console Log Footer */
 .lsb-log-list {
   height: 132px;

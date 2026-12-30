@@ -329,6 +329,60 @@ export class GachaService {
     });
   }
 
+  async equipTitle(
+    params: {
+      item: ProfileTitleItem;
+      instanceId?: string;
+      serial?: string;
+    },
+    controller?: TaskController,
+  ): Promise<AjaxResponse> {
+    const form = params.item.equipForm;
+    if (!form) {
+      throw new Error(`未在站内背包页面检测到「${params.item.name}」的佩戴表单，请先点击「同步背包」重试`);
+    }
+    const fields: Array<[string, string]> = form.fields.map(([k, v]) => [k, v]);
+    if (params.instanceId) {
+      const targetKey = form.instanceField || 'instance_id';
+      const idx = fields.findIndex(([k]) => k === targetKey);
+      if (idx >= 0) fields[idx] = [targetKey, params.instanceId];
+      else fields.push([targetKey, params.instanceId]);
+    }
+    const serialTag = params.serial ? ` #${params.serial.replace(/^#/, '')}` : '';
+    return this.client.postForm(form.action, fields, {
+      controller,
+      csrfFallbackPath: '/gacha_profile',
+      module: 'gacha-profile',
+      actionLabel: `佩戴称号「${params.item.name}${serialTag}」`,
+      asFormPost: true,
+    });
+  }
+
+  async unequipTitle(
+    params: {
+      item: ProfileTitleItem;
+      serial?: string;
+    },
+    controller?: TaskController,
+  ): Promise<AjaxResponse> {
+    const form = params.item.unequipForm;
+    if (!form) {
+      throw new Error(`未在站内背包页面检测到「${params.item.name}」的卸下表单，请先点击「同步背包」重试`);
+    }
+    const serialTag = params.serial ? ` #${params.serial.replace(/^#/, '')}` : '';
+    return this.client.postForm(
+      form.action,
+      form.fields.map(([k, v]): [string, string] => [k, v]),
+      {
+        controller,
+        csrfFallbackPath: '/gacha_profile',
+        module: 'gacha-profile',
+        actionLabel: `卸下称号「${params.item.name}${serialTag}」`,
+        asFormPost: true,
+      },
+    );
+  }
+
   async buyListing(
     params: {
       listingId: string;

@@ -86,13 +86,22 @@ export interface UrInstanceInfo {
   serial: string;
 }
 
+export interface ProfileFormSpec {
+  action: string;
+  fields: Array<[string, string]>;
+  instanceField?: string;
+}
+
 export interface ProfileTitleItem extends TitleBadgeInfo {
   titleId?: number;
   count: number;
   equipped: boolean;
+  equippedInstanceId?: string;
   locked: boolean;
   desc: string;
   instances: UrInstanceInfo[];
+  equipForm?: ProfileFormSpec;
+  unequipForm?: ProfileFormSpec;
 }
 
 export interface ForgeMaterialItem extends TitleBadgeInfo {

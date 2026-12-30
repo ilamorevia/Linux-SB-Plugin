@@ -3,7 +3,7 @@ import { pluginRegistry } from '../../../core/registry';
 import { appRuntime } from '../../../core/runtime';
 import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../../../core/storage';
 import { downloadTextFile } from '../../../core/utils';
-import { SkeletonRows, Spinner } from '../../../ui/Feedback';
+import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { gachaStore } from '../context';
@@ -16,17 +16,19 @@ import {
 } from '../logic';
 import {
   DEFAULT_RECYCLE_ALLOWED_TITLES,
-  FORGE_TIER_ORDER,
+  OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
   RECYCLE_CONFIGURABLE_SSR_TITLES,
   type ForgeSourceRarity,
+  type ProfileTitleItem,
 } from '../types';
 
 export function SettingsTab() {
   const [, setTick] = useState(0);
   const [subView, setSubView] = useState<'titles' | 'recycle' | 'general'>('titles');
-  const [titleSection, setTitleSection] = useState<'ssr' | 'ur' | 'below'>('ssr');
+  const [titleFilter, setTitleFilter] = useState<'all' | 'owned'>('all');
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [equippingKey, setEquippingKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -70,21 +72,37 @@ export function SettingsTab() {
     }
   }, []);
 
-  // Build unified SSR list (held + catalog)
-  const ssrMap = new Map<string, { name: string; icon: string; count: number; locked: boolean }>();
+  // Build unified SSR list (official + catalog + profile)
+  const ssrMap = new Map<
+    string,
+    { name: string; icon: string; count: number; locked: boolean; equipped: boolean; profile?: ProfileTitleItem }
+  >();
+  for (const item of OFFICIAL_SSR_TITLES) {
+    ssrMap.set(item.name, { name: item.name, icon: item.icon, count: 0, locked: false, equipped: false });
+  }
   for (const item of catalog) {
-    if (item.rarity === 'ssr') {
-      ssrMap.set(item.name, { name: item.name, icon: item.icon, count: 0, locked: false });
+    if (item.rarity === 'ssr' && !ssrMap.has(item.name)) {
+      ssrMap.set(item.name, { name: item.name, icon: item.icon, count: 0, locked: false, equipped: false });
     }
   }
   for (const item of profileItems) {
     if (item.rarity === 'ssr') {
-      ssrMap.set(item.name, { name: item.name, icon: item.icon, count: item.count, locked: item.locked });
+      ssrMap.set(item.name, {
+        name: item.name,
+        icon: item.icon,
+        count: item.count,
+        locked: item.locked,
+        equipped: item.equipped,
+        profile: item,
+      });
     }
   }
-  const ssrList = Array.from(ssrMap.values()).sort((a, b) => b.count - a.count);
+  const ssrList = Array.from(ssrMap.values()).sort((a, b) => {
+    if (a.equipped !== b.equipped) return a.equipped ? -1 : 1;
+    return b.count - a.count;
+  });
 
-  // Build UR per-serial list (profile + market publishable instances)
+  // Build UR per-serial list from profile
   const urSerialRows: Array<{
     key: string;
     titleName: string;
@@ -92,6 +110,8 @@ export function SettingsTab() {
     serial: string;
     instanceId: string;
     locked: boolean;
+    equipped: boolean;
+    profile: ProfileTitleItem;
   }> = [];
   const seenUr = new Set<string>();
   for (const item of profileItems) {
@@ -106,6 +126,11 @@ export function SettingsTab() {
       const key = makeUrProtectKey(item.name, inst.serial || inst.id);
       if (seenUr.has(key)) continue;
       seenUr.add(key);
+      const isThisEquipped =
+        item.equipped &&
+        ((item.equippedInstanceId && inst.id && item.equippedInstanceId === inst.id) ||
+          (item.serial && inst.serial && item.serial === inst.serial) ||
+          insts.length === 1);
       urSerialRows.push({
         key,
         titleName: item.name,
@@ -113,12 +138,25 @@ export function SettingsTab() {
         serial: inst.serial || inst.id,
         instanceId: inst.id,
         locked: item.locked,
+        equipped: Boolean(isThisEquipped),
+        profile: item,
       });
     }
   }
 
-  // Build N/R/SR list (catalog + profile)
-  const belowMap = new Map<string, { name: string; icon: string; rarity: ForgeSourceRarity; count: number }>();
+  // Build SR / R / N list (catalog + profile)
+  const belowMap = new Map<
+    string,
+    {
+      name: string;
+      icon: string;
+      rarity: ForgeSourceRarity;
+      count: number;
+      locked: boolean;
+      equipped: boolean;
+      profile?: ProfileTitleItem;
+    }
+  >();
   for (const item of catalog) {
     if (item.rarity === 'n' || item.rarity === 'r' || item.rarity === 'sr') {
       belowMap.set(`${item.rarity}:${item.name}`, {
@@ -126,6 +164,8 @@ export function SettingsTab() {
         icon: item.icon,
         rarity: item.rarity,
         count: 0,
+        locked: false,
+        equipped: false,
       });
     }
   }
@@ -136,11 +176,71 @@ export function SettingsTab() {
         icon: item.icon,
         rarity: item.rarity,
         count: item.count,
+        locked: item.locked,
+        equipped: item.equipped,
+        profile: item,
       });
     }
   }
-  const belowList = Array.from(belowMap.values());
+  const belowList = Array.from(belowMap.values()).sort((a, b) => {
+    if (a.equipped !== b.equipped) return a.equipped ? -1 : 1;
+    return b.count - a.count;
+  });
   const excludedSet = new Set(config.forgeExcludedTitles);
+
+  const equippedProfileItem = profileItems.find((item) => item.equipped) ?? null;
+
+  const handleEquip = async (
+    actionKey: string,
+    profile: ProfileTitleItem,
+    instanceId?: string,
+    serial?: string,
+  ) => {
+    if (equippingKey || taskState.running) return;
+    setEquippingKey(actionKey);
+    try {
+      const res = await gachaStore.service.equipTitle({ item: profile, instanceId, serial });
+      const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '设置',
+        `${res.dryRun ? '[模拟] ' : ''}已佩戴称号「${profile.name}${serialTag}」`,
+      );
+      if (!res.dryRun) {
+        const fresh = await gachaStore.service.fetchProfile();
+        gachaStore.setProfileData(fresh.items, fresh.balance);
+      }
+    } catch (err) {
+      appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
+    } finally {
+      setEquippingKey(null);
+    }
+  };
+
+  const handleUnequip = async (actionKey: string, profile: ProfileTitleItem, serial?: string) => {
+    if (equippingKey || taskState.running) return;
+    setEquippingKey(actionKey);
+    try {
+      const res = await gachaStore.service.unequipTitle({ item: profile, serial });
+      const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '设置',
+        `${res.dryRun ? '[模拟] ' : ''}已卸下称号「${profile.name}${serialTag}」`,
+      );
+      if (!res.dryRun) {
+        const fresh = await gachaStore.service.fetchProfile();
+        gachaStore.setProfileData(fresh.items, fresh.balance);
+      }
+    } catch (err) {
+      appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
+    } finally {
+      setEquippingKey(null);
+    }
+  };
+
+  const visibleSsrList = titleFilter === 'owned' ? ssrList.filter((i) => i.count > 0) : ssrList;
+  const belowGroupsOrder: ForgeSourceRarity[] = ['sr', 'r', 'n'];
 
   // Build configurable SSR list for Recycle Settings (excludes permanently forbidden titles like 富可敌国)
   const recycleSsrMap = new Map<string, { name: string; icon: string }>();
@@ -290,184 +390,300 @@ export function SettingsTab() {
           <div class="lsb-card-title">
             <span class="lsb-title-inline">
               <span>我的称号</span>
-              <HelpTip text="集中管理各 SSR 保留数、SSR 以下熔炼保护与 UR 编号禁售保护。" />
+              <HelpTip text="按稀有度分组展示，支持直接佩戴/卸下称号；同时管理 UR 编号禁售、SSR 保留数与 N/R/SR 熔炼保护。" />
             </span>
-          </div>
-
-          <div class="lsb-row-between">
             <SegmentedNav
               compact
-              value={titleSection}
+              value={titleFilter}
               options={[
-                { value: 'ssr', label: `SSR 保留数 (${ssrList.length})` },
-                { value: 'below', label: `SSR以下保护 (${config.forgeExcludedTitles.length})` },
-                { value: 'ur', label: `UR 编号保护 (${urSerialRows.length})` },
+                { value: 'all', label: '全部' },
+                { value: 'owned', label: `仅持有 (${profileItems.length})` },
               ]}
-              onChange={setTitleSection}
+              onChange={setTitleFilter}
             />
           </div>
 
-          {titleSection === 'ssr' && (
-            <div class="lsb-table-wrap">
-              <table class="lsb-table">
-                <thead>
-                  <tr>
-                    <th>SSR 称号</th>
-                    <th>当前拥有</th>
-                    <th>
-                      <span class="lsb-title-inline">
-                        <span>统一保留数量</span>
-                        <HelpTip text="回收与交易上架统一自动扣减该保留数，上架时默认数量为「可售 − 保留」。" />
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loadingProfile && ssrList.length === 0 ? (
-                    <SkeletonRows cols={3} rows={5} />
-                  ) : ssrList.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} class="lsb-muted">
-                        点击右上角「同步背包」加载称号列表
-                      </td>
-                    </tr>
-                  ) : (
-                    ssrList.map((item) => {
-                      const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
-                      return (
-                        <tr key={item.name}>
-                          <td>
-                            <span class="lsb-rarity ssr">SSR</span> {item.icon} {item.name}
-                            {item.locked && (
-                              <span class="lsb-pill neutral" style={{ marginLeft: '6px' }}>
-                                站内已锁
-                              </span>
-                            )}
-                          </td>
-                          <td>{item.count} 个</td>
-                          <td>
-                            <input
-                              type="number"
-                              min={0}
-                              max={9999}
-                              value={keep}
-                              style={{ width: '78px' }}
-                              onInput={(e) =>
-                                setSsrKeep(
-                                  item.name,
-                                  Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                                )
-                              }
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <div class={`lsb-equipped-bar ${equippedProfileItem ? 'active' : ''}`}>
+            {equippedProfileItem ? (
+              <>
+                <div class="lsb-title-inline">
+                  <span class="lsb-pill live">当前佩戴</span>
+                  <span class={`lsb-rarity ${equippedProfileItem.rarity}`}>
+                    {RARITY_LABELS[equippedProfileItem.rarity]}
+                  </span>
+                  <strong>
+                    {equippedProfileItem.icon} {equippedProfileItem.name}
+                    {equippedProfileItem.serial ? ` #${equippedProfileItem.serial}` : ''}
+                  </strong>
+                </div>
+                {equippedProfileItem.unequipForm && (
+                  <button
+                    type="button"
+                    class="lsb-btn sm ghost"
+                    disabled={Boolean(equippingKey) || taskState.running}
+                    onClick={() =>
+                      void handleUnequip('banner-unequip', equippedProfileItem, equippedProfileItem.serial)
+                    }
+                  >
+                    {equippingKey === 'banner-unequip' ? <Spinner size={11} /> : '卸下'}
+                  </button>
+                )}
+              </>
+            ) : (
+              <span class="lsb-muted">
+                {loadingProfile ? '正在同步站内背包...' : '当前未佩戴称号'}
+              </span>
+            )}
+          </div>
 
-          {titleSection === 'below' && (
-            <>
-              {FORGE_TIER_ORDER.map((tier, idx) => {
-                const list = belowList.filter((t) => t.rarity === tier);
-                if (list.length === 0) return null;
-                return (
-                  <div key={tier}>
-                    <div class="lsb-title-inline" style={{ marginBottom: '6px' }}>
-                      <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
-                      {idx === 0 && (
-                        <HelpTip text="点击称号标签切换熔炼保护；开启保护后熔炼页默认自动排除不选。" />
-                      )}
-                    </div>
-                    <div class="lsb-chips">
-                      {list.map((t) => {
-                        const protectedFlag = excludedSet.has(t.name);
-                        return (
+          {/* Group 1: UR */}
+          {urSerialRows.length > 0 && (
+            <div class="lsb-title-group">
+              <div class="lsb-title-group-head">
+                <span class="lsb-title-inline">
+                  <span class="lsb-rarity ur">UR</span>
+                  <strong style={{ fontSize: '12.5px' }}>专属编号称号</strong>
+                  <HelpTip text="每个 UR 编号支持单独佩戴或开启出售保护（开启后底层出售接口严格拦截）。" />
+                </span>
+                <span class="lsb-muted lsb-num">{urSerialRows.length} 个编号</span>
+              </div>
+              <div class="lsb-title-grid">
+                {urSerialRows.map((row) => {
+                  const isProtected = isUrInstanceProtected(config.urProtectedInstances, {
+                    titleName: row.titleName,
+                    serial: row.serial,
+                    instanceId: row.instanceId,
+                  });
+                  const actionKey = `ur:${row.key}`;
+                  const busy = equippingKey === actionKey;
+                  return (
+                    <div
+                      key={row.key}
+                      class={`lsb-title-card rarity-ur ${row.equipped ? 'is-equipped' : ''}`}
+                    >
+                      <div class="lsb-title-card-top">
+                        <div class="lsb-title-card-name">
+                          <span>{row.icon}</span>
+                          <span>{row.titleName}</span>
+                          <span class="lsb-pill neutral lsb-num" style={{ padding: '0 5px' }}>
+                            #{row.serial}
+                          </span>
+                        </div>
+                        <div class="lsb-title-card-badges">
+                          {row.equipped && <span class="lsb-pill live">已佩戴</span>}
+                          {row.locked && <span class="lsb-pill neutral">锁</span>}
+                        </div>
+                      </div>
+                      <div class="lsb-title-card-foot">
+                        {row.equipped ? (
                           <button
                             type="button"
-                            key={`${t.rarity}:${t.name}`}
-                            class={`lsb-chip ${protectedFlag ? 'excluded' : ''}`}
-                            onClick={() => toggleBelowProtect(t.name)}
+                            class="lsb-mini-btn unequip"
+                            disabled={busy || Boolean(equippingKey) || taskState.running || !row.profile.unequipForm}
+                            title={row.profile.unequipForm ? '卸下当前佩戴的称号' : '站内页面未提供卸下表单'}
+                            onClick={() => void handleUnequip(actionKey, row.profile, row.serial)}
                           >
-                            {t.icon} {t.name}
-                            {t.count > 0 ? ` · ${t.count}` : ''}
-                            {protectedFlag ? ' · 已保护' : ''}
+                            {busy ? <Spinner size={10} /> : '卸下'}
                           </button>
-                        );
-                      })}
+                        ) : (
+                          <button
+                            type="button"
+                            class="lsb-mini-btn equip"
+                            disabled={busy || Boolean(equippingKey) || taskState.running || !row.profile.equipForm}
+                            title={row.profile.equipForm ? `佩戴 #${row.serial}` : '请先同步背包获取佩戴表单'}
+                            onClick={() =>
+                              void handleEquip(actionKey, row.profile, row.instanceId, row.serial)
+                            }
+                          >
+                            {busy ? <Spinner size={10} /> : '佩戴'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          class={`lsb-mini-btn ${isProtected ? 'protect-ur-on' : 'protect-off'}`}
+                          onClick={() => toggleUrProtect(row)}
+                        >
+                          {isProtected ? '已禁售' : '禁售保护'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </>
-          )}
-
-          {titleSection === 'ur' && (
-            <div class="lsb-table-wrap">
-              <table class="lsb-table">
-                <thead>
-                  <tr>
-                    <th>UR 称号</th>
-                    <th>编号</th>
-                    <th>
-                      <span class="lsb-title-inline">
-                        <span>出售保护</span>
-                        <HelpTip text="开启后底层出售接口将严格拦截对应 UR 编号，禁止出售。" />
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {urSerialRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} class="lsb-muted">
-                        当前背包暂无 UR 编号称号
-                      </td>
-                    </tr>
-                  ) : (
-                    urSerialRows.map((row) => {
-                      const isProtected = isUrInstanceProtected(config.urProtectedInstances, {
-                        titleName: row.titleName,
-                        serial: row.serial,
-                        instanceId: row.instanceId,
-                      });
-                      return (
-                        <tr key={row.key}>
-                          <td>
-                            <span class="lsb-rarity ur">UR</span> {row.icon} {row.titleName}
-                          </td>
-                          <td>
-                            <strong>#{row.serial}</strong>
-                            {row.locked && (
-                              <span class="lsb-pill neutral" style={{ marginLeft: '6px' }}>
-                                站内已锁
-                              </span>
-                            )}
-                          </td>
-                          <td>
-                            <label class="lsb-row" style={{ gap: '8px', cursor: 'pointer' }}>
-                              <span class="lsb-switch purple">
-                                <input
-                                  type="checkbox"
-                                  checked={isProtected}
-                                  onChange={() => toggleUrProtect(row)}
-                                />
-                                <span class="lsb-switch-track" />
-                              </span>
-                              <span class="lsb-muted">{isProtected ? '已保护（禁售）' : '未保护'}</span>
-                            </label>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                  );
+                })}
+              </div>
             </div>
           )}
+
+          {/* Group 2: SSR */}
+          <div class="lsb-title-group">
+            <div class="lsb-title-group-head">
+              <span class="lsb-title-inline">
+                <span class="lsb-rarity ssr">SSR</span>
+                <strong style={{ fontSize: '12.5px' }}>SSR 称号</strong>
+                <HelpTip text="保留数同时应用于「回收」与「交易上架」，上架时自动扣减该数量。" />
+              </span>
+              <span class="lsb-muted lsb-num">
+                持有 {ssrList.filter((i) => i.count > 0).length} / {ssrList.length}
+              </span>
+            </div>
+            {visibleSsrList.length === 0 ? (
+              <div class="lsb-muted">暂无持有的 SSR 称号</div>
+            ) : (
+              <div class="lsb-title-grid">
+                {visibleSsrList.map((item) => {
+                  const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+                  const actionKey = `ssr:${item.name}`;
+                  const busy = equippingKey === actionKey;
+                  const owned = item.count > 0 && Boolean(item.profile);
+                  return (
+                    <div
+                      key={item.name}
+                      class={`lsb-title-card rarity-ssr ${item.equipped ? 'is-equipped' : ''} ${owned ? '' : 'is-unowned'}`}
+                    >
+                      <div class="lsb-title-card-top">
+                        <div class="lsb-title-card-name">
+                          <span>{item.icon}</span>
+                          <span>{item.name}</span>
+                        </div>
+                        <div class="lsb-title-card-badges">
+                          {item.equipped && <span class="lsb-pill live">已佩戴</span>}
+                          {item.locked && <span class="lsb-pill neutral">锁</span>}
+                          <span class="lsb-pill neutral lsb-num">×{item.count}</span>
+                        </div>
+                      </div>
+                      <div class="lsb-title-card-foot">
+                        {owned && item.profile ? (
+                          item.equipped ? (
+                            <button
+                              type="button"
+                              class="lsb-mini-btn unequip"
+                              disabled={busy || Boolean(equippingKey) || taskState.running || !item.profile.unequipForm}
+                              onClick={() => void handleUnequip(actionKey, item.profile!)}
+                            >
+                              {busy ? <Spinner size={10} /> : '卸下'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              class="lsb-mini-btn equip"
+                              disabled={busy || Boolean(equippingKey) || taskState.running || !item.profile.equipForm}
+                              onClick={() => void handleEquip(actionKey, item.profile!)}
+                            >
+                              {busy ? <Spinner size={10} /> : '佩戴'}
+                            </button>
+                          )
+                        ) : (
+                          <span class="lsb-muted">未持有</span>
+                        )}
+                        <span class="lsb-input-unit" title="回收与上架统一保留数量">
+                          <span
+                            class="lsb-input-unit-suffix"
+                            style={{ paddingLeft: '6px', paddingRight: '2px' }}
+                          >
+                            留
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={9999}
+                            value={keep}
+                            style={{ width: '44px', padding: '2px 4px', fontSize: '11.5px' }}
+                            onInput={(e) =>
+                              setSsrKeep(
+                                item.name,
+                                Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                              )
+                            }
+                          />
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Groups 3-5: SR / R / N */}
+          {belowGroupsOrder.map((tier) => {
+            const rawList = belowList.filter((t) => t.rarity === tier);
+            const list = titleFilter === 'owned' ? rawList.filter((t) => t.count > 0) : rawList;
+            if (list.length === 0) return null;
+            const protectedInTier = rawList.filter((t) => excludedSet.has(t.name)).length;
+            return (
+              <div class="lsb-title-group" key={tier}>
+                <div class="lsb-title-group-head">
+                  <span class="lsb-title-inline">
+                    <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
+                    <strong style={{ fontSize: '12.5px' }}>{RARITY_LABELS[tier]} 级称号</strong>
+                    {tier === 'sr' && (
+                      <HelpTip text="开启「保护」后，对应 N / R / SR 称号在熔炼页默认自动排除不选。" />
+                    )}
+                  </span>
+                  <span class="lsb-muted lsb-num">
+                    持有 {rawList.filter((t) => t.count > 0).length} / {rawList.length}
+                    {protectedInTier > 0 ? ` · 保护 ${protectedInTier}` : ''}
+                  </span>
+                </div>
+                <div class="lsb-title-grid compact">
+                  {list.map((t) => {
+                    const protectedFlag = excludedSet.has(t.name);
+                    const owned = t.count > 0 && Boolean(t.profile);
+                    const actionKey = `${tier}:${t.name}`;
+                    const busy = equippingKey === actionKey;
+                    return (
+                      <div
+                        key={`${t.rarity}:${t.name}`}
+                        class={`lsb-title-card rarity-${tier} ${t.equipped ? 'is-equipped' : ''} ${owned ? '' : 'is-unowned'}`}
+                      >
+                        <div class="lsb-title-card-top">
+                          <div class="lsb-title-card-name">
+                            <span>{t.icon}</span>
+                            <span>{t.name}</span>
+                          </div>
+                          <div class="lsb-title-card-badges">
+                            {t.equipped && <span class="lsb-pill live">已佩戴</span>}
+                            <span class="lsb-pill neutral lsb-num">×{t.count}</span>
+                          </div>
+                        </div>
+                        <div class="lsb-title-card-foot">
+                          {owned && t.profile ? (
+                            t.equipped ? (
+                              <button
+                                type="button"
+                                class="lsb-mini-btn unequip"
+                                disabled={busy || Boolean(equippingKey) || taskState.running || !t.profile.unequipForm}
+                                onClick={() => void handleUnequip(actionKey, t.profile!)}
+                              >
+                                {busy ? <Spinner size={10} /> : '卸下'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                class="lsb-mini-btn equip"
+                                disabled={busy || Boolean(equippingKey) || taskState.running || !t.profile.equipForm}
+                                onClick={() => void handleEquip(actionKey, t.profile!)}
+                              >
+                                {busy ? <Spinner size={10} /> : '佩戴'}
+                              </button>
+                            )
+                          ) : (
+                            <span class="lsb-muted">未持有</span>
+                          )}
+                          <button
+                            type="button"
+                            class={`lsb-mini-btn ${protectedFlag ? 'protect-on' : 'protect-off'}`}
+                            onClick={() => toggleBelowProtect(t.name)}
+                          >
+                            {protectedFlag ? '已保护' : '熔炼保护'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
         ) : subView === 'recycle' ? (
         <div class="lsb-card" key="settings-recycle">

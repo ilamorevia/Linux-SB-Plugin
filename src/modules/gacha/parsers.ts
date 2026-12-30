@@ -8,6 +8,7 @@ import type {
   MarketOrdersPageData,
   MarketPageData,
   MyListing,
+  ProfileFormSpec,
   ProfileTitleItem,
   PublishableTitle,
   PulledTitleCount,
@@ -91,9 +92,93 @@ export function parseGachaCatalog(doc: Document): TitleBadgeInfo[] {
   return items;
 }
 
+function normalizeFormAction(rawAction: string | null): string {
+  const trimmed = rawAction?.trim() || '';
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const u = new URL(trimmed);
+      return `${u.pathname}${u.search}`;
+    } catch {
+      return '';
+    }
+  }
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+}
+
+function extractFormSpec(form: HTMLFormElement): ProfileFormSpec | null {
+  const action = normalizeFormAction(form.getAttribute('action'));
+  if (!action) return null;
+
+  const fields: Array<[string, string]> = [];
+  let instanceField: string | undefined;
+
+  for (const el of Array.from(form.elements)) {
+    if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLSelectElement ||
+      el instanceof HTMLTextAreaElement
+    ) {
+      if (el.disabled || !el.name) continue;
+      if (/csrf/i.test(el.name)) continue;
+      if (el instanceof HTMLInputElement) {
+        const type = (el.type || 'text').toLowerCase();
+        if (type === 'submit' || type === 'button' || type === 'reset' || type === 'file') continue;
+        if ((type === 'checkbox' || type === 'radio') && !el.checked) continue;
+        fields.push([el.name, el.value]);
+      } else if (el instanceof HTMLSelectElement) {
+        if (/instance/i.test(el.name)) {
+          instanceField = el.name;
+        }
+        fields.push([el.name, el.value]);
+      } else {
+        fields.push([el.name, el.value]);
+      }
+    }
+  }
+
+  return { action, fields, instanceField };
+}
+
+function classifyProfileForm(form: HTMLFormElement): 'equip' | 'unequip' | null {
+  const action = (form.getAttribute('action') || '').toLowerCase();
+  const btnTexts = Array.from(form.querySelectorAll('button, input[type="submit"]'))
+    .map((el) =>
+      el instanceof HTMLInputElement
+        ? (el.value || '').trim()
+        : (el.textContent || '').trim(),
+    )
+    .join(' ');
+  const hiddenAction =
+    form.querySelector<HTMLInputElement>('input[name="action"], input[name="op"], input[name="mode"]')?.value?.toLowerCase() || '';
+  const combined = `${action} ${hiddenAction} ${btnTexts}`.toLowerCase();
+
+  if (/(lock|unlock|gift|sell|market|recycle|forge|锁|赠|售|回收|熔炼)/i.test(combined)) {
+    return null;
+  }
+  if (/(unequip|remove|clear|卸下|取消佩戴|摘下|取消使用)/i.test(combined)) {
+    return 'unequip';
+  }
+  if (/(equip|wear|use|佩戴|装备|切换|使用)/i.test(combined)) {
+    return 'equip';
+  }
+  return null;
+}
+
 export function parseProfilePage(doc: Document): { balance: number | null; items: ProfileTitleItem[] } {
   const balance = parsePointsBalance(doc);
   const items: ProfileTitleItem[] = [];
+
+  // Fallback page-level unequip form if the page exposes a single global unequip form outside cards
+  let globalUnequipForm: ProfileFormSpec | undefined;
+  for (const form of Array.from(doc.querySelectorAll<HTMLFormElement>('form'))) {
+    if (form.closest('.gacha-profile-item')) continue;
+    if (classifyProfileForm(form) === 'unequip') {
+      globalUnequipForm = extractFormSpec(form) ?? undefined;
+      if (globalUnequipForm) break;
+    }
+  }
+
   const cards = doc.querySelectorAll('.gacha-profile-item');
   for (const card of Array.from(cards)) {
     const badge = parseTitleBadge(card.querySelector('.gacha-title-badge'));
@@ -129,12 +214,16 @@ export function parseProfilePage(doc: Document): { balance: number | null; items
 
     const instances: Array<{ id: string; serial: string }> = [];
     const seenInst = new Set<string>();
+    let selectedInstanceId: string | undefined;
     const instSelect = card.querySelector<HTMLSelectElement>('select[name="instance_id"]');
     if (instSelect) {
       for (const opt of Array.from(instSelect.querySelectorAll('option'))) {
         const id = opt.value?.trim() || '';
         const serial = (opt.textContent?.trim() || '').replace(/^#/, '');
         if (!id && !serial) continue;
+        if (opt.selected || opt.hasAttribute('selected')) {
+          selectedInstanceId = id || undefined;
+        }
         const key = `${id}:${serial}`;
         if (seenInst.has(key)) continue;
         seenInst.add(key);
@@ -145,14 +234,41 @@ export function parseProfilePage(doc: Document): { balance: number | null; items
       instances.push({ id: '', serial: badge.serial });
     }
 
+    let equippedInstanceId: string | undefined;
+    if (equipped) {
+      if (badge.serial) {
+        const matchedBySerial = instances.find((inst) => inst.serial === badge.serial);
+        equippedInstanceId = matchedBySerial?.id || selectedInstanceId;
+      } else {
+        equippedInstanceId = selectedInstanceId;
+      }
+    }
+
+    let equipForm: ProfileFormSpec | undefined;
+    let unequipForm: ProfileFormSpec | undefined;
+    for (const form of Array.from(card.querySelectorAll<HTMLFormElement>('form'))) {
+      const kind = classifyProfileForm(form);
+      if (kind === 'equip' && !equipForm) {
+        equipForm = extractFormSpec(form) ?? undefined;
+      } else if (kind === 'unequip' && !unequipForm) {
+        unequipForm = extractFormSpec(form) ?? undefined;
+      }
+    }
+    if (equipped && !unequipForm && globalUnequipForm) {
+      unequipForm = globalUnequipForm;
+    }
+
     items.push({
       ...badge,
       titleId,
       count,
       equipped,
+      equippedInstanceId,
       locked,
       desc,
       instances,
+      equipForm,
+      unequipForm,
     });
   }
   return { balance, items };
