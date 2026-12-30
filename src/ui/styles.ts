@@ -1194,7 +1194,7 @@ table.lsb-table tr.dimmed {
 }
 .lsb-help-bubble {
   position: fixed;
-  z-index: 220;
+  z-index: 2147483600;
   max-width: 248px;
   padding: 7px 10px;
   border-radius: 9px;

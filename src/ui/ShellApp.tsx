@@ -5,6 +5,7 @@ import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../core/storag
 import { detectSiteTheme, observeSiteTheme, type ThemeMode } from '../core/theme';
 import type { PluginTabDefinition } from '../core/types';
 import { formatTime } from '../core/utils';
+import { HelpTipLayer } from './HelpTip';
 import { SegmentedNav } from './SegmentedNav';
 
 interface ShellAppProps {
@@ -493,6 +494,7 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
           </div>
         </section>
       )}
+      <HelpTipLayer />
     </div>
   );
 }
