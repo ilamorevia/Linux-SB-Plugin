@@ -11,6 +11,7 @@ export interface NumberStepperProps {
   unit?: string;
   placeholder?: string;
   size?: 'md' | 'sm' | 'xs';
+  width?: string;
   inputWidth?: string;
   highlight?: boolean;
   title?: string;
@@ -27,6 +28,7 @@ export function NumberStepper({
   unit,
   placeholder,
   size = 'md',
+  width,
   inputWidth,
   highlight = false,
   title,
@@ -88,6 +90,7 @@ export function NumberStepper({
   return (
     <span
       class={`lsb-stepper size-${size} ${highlight ? 'is-highlight' : ''} ${disabled ? 'is-disabled' : ''}`}
+      style={width ? { width } : undefined}
       title={title}
     >
       <button

@@ -883,7 +883,7 @@ export function MarketTab() {
                     min={0}
                     max={10000}
                     step={1}
-                    inputWidth="38px"
+                    width="88px"
                     disabled={
                       taskState.running ||
                       config.marketPricingStrategy === 'manual' ||
@@ -1086,7 +1086,7 @@ export function MarketTab() {
                                   min={0}
                                   max={Math.min(item.sellable, MARKET_MAX_QUANTITY)}
                                   step={1}
-                                  inputWidth="38px"
+                                  width="88px"
                                   disabled={taskState.running || item.sellable <= 0}
                                   onChange={(val) => {
                                     const nextEff = val + (willRelist ? item.activeRemaining : 0);
@@ -1118,7 +1118,7 @@ export function MarketTab() {
                                     max={MARKET_MAX_PRICE}
                                     step={1}
                                     placeholder="待扫盘"
-                                    inputWidth="48px"
+                                    width="98px"
                                     disabled={taskState.running}
                                     onClear={() =>
                                       setDrafts((prev) => ({

@@ -257,7 +257,7 @@ export function ForgeTab() {
                 max={9999}
                 step={1}
                 unit="个"
-                inputWidth="46px"
+                width="118px"
                 disabled={taskState.running}
                 onChange={(val) => {
                   gachaStore.updateConfig({ forgeKeepCount: val });

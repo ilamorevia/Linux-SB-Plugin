@@ -203,7 +203,7 @@ export function RecycleTab() {
                 max={100000}
                 step={5}
                 unit="积分"
-                inputWidth="54px"
+                width="118px"
                 disabled={taskState.running}
                 onChange={(val) => gachaStore.updateConfig({ recycleMarketWarnDiff: val })}
               />
@@ -287,7 +287,7 @@ export function RecycleTab() {
                             min={0}
                             max={item.available}
                             step={1}
-                            inputWidth="40px"
+                            width="92px"
                             disabled={!checked || taskState.running}
                             onChange={(val) =>
                               setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))

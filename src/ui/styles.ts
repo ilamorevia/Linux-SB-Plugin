@@ -800,10 +800,11 @@ input[type="number"]::-webkit-inner-spin-button {
   cursor: not-allowed;
 }
 .lsb-stepper-center {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 4px;
+  padding: 0 5px;
   gap: 2px;
   min-width: 0;
 }
@@ -811,7 +812,9 @@ input[type="number"]::-webkit-inner-spin-button {
   padding: 0 2px;
 }
 .lsb-stepper-center input[type="number"] {
-  width: 48px;
+  flex: 1;
+  width: 0;
+  min-width: 24px;
   padding: 0 2px;
   background: transparent;
   border: none;
@@ -822,11 +825,11 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--lsb-text);
 }
 .lsb-stepper.size-sm .lsb-stepper-center input[type="number"] {
-  width: 44px;
+  min-width: 22px;
   font-size: 12px;
 }
 .lsb-stepper.size-xs .lsb-stepper-center input[type="number"] {
-  width: 28px;
+  min-width: 20px;
   font-size: 11.5px;
 }
 .lsb-stepper.is-highlight .lsb-stepper-center input[type="number"] {
@@ -857,7 +860,7 @@ input[type="number"]::-webkit-inner-spin-button {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 .lsb-preset-btn {
   appearance: none;
@@ -866,8 +869,8 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--lsb-text-secondary);
   height: 28px;
   border-radius: var(--lsb-radius-ctrl);
-  padding: 0 9px;
-  font-size: 12px;
+  padding: 0 7.5px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;

@@ -116,7 +116,7 @@ export function AutoMarketPanel() {
                     max={600}
                     step={5}
                     unit="s"
-                    inputWidth="32px"
+                    width="82px"
                     onChange={(min) =>
                       gachaStore.updateAutoMarket({
                         intervalMinSec: min,
@@ -132,7 +132,7 @@ export function AutoMarketPanel() {
                     max={600}
                     step={5}
                     unit="s"
-                    inputWidth="32px"
+                    width="82px"
                     onChange={(max) => gachaStore.updateAutoMarket({ intervalMaxSec: max })}
                   />
                 </div>
@@ -146,7 +146,7 @@ export function AutoMarketPanel() {
                   max={1000}
                   step={1}
                   unit="积分"
-                  inputWidth="42px"
+                  width="124px"
                   onChange={(val) => gachaStore.updateAutoMarket({ repriceDelta: val })}
                 />
               </div>
@@ -162,7 +162,7 @@ export function AutoMarketPanel() {
                   max={500}
                   step={1}
                   unit="个"
-                  inputWidth="42px"
+                  width="124px"
                   onChange={(val) => gachaStore.updateAutoMarket({ ignoreSmallQty: val })}
                 />
               </div>
@@ -175,7 +175,7 @@ export function AutoMarketPanel() {
                   max={3600}
                   step={10}
                   unit="秒"
-                  inputWidth="42px"
+                  width="124px"
                   onChange={(val) => gachaStore.updateAutoMarket({ repriceCooldownSec: val })}
                 />
               </div>
@@ -190,7 +190,7 @@ export function AutoMarketPanel() {
                   min={0}
                   step={500}
                   unit="积分"
-                  inputWidth="56px"
+                  width="124px"
                   onChange={(val) => gachaStore.updateAutoMarket({ minBalance: val })}
                 />
               </div>
@@ -205,7 +205,7 @@ export function AutoMarketPanel() {
                   min={0}
                   step={500}
                   unit="积分"
-                  inputWidth="56px"
+                  width="124px"
                   onChange={(val) => gachaStore.updateAutoMarket({ sessionBuyBudget: val })}
                 />
               </div>
@@ -336,7 +336,7 @@ export function AutoMarketPanel() {
                         min={0}
                         max={MARKET_MAX_PRICE}
                         step={5}
-                        inputWidth="44px"
+                        width="88px"
                         highlight={rule.floorPrice > 0}
                         onChange={(val) =>
                           gachaStore.updateAutoMarketRule(t.name, { floorPrice: val })
@@ -350,7 +350,7 @@ export function AutoMarketPanel() {
                         min={0}
                         max={MARKET_MAX_PRICE}
                         step={5}
-                        inputWidth="44px"
+                        width="88px"
                         highlight={rule.buyMaxPrice > 0}
                         onChange={(val) =>
                           gachaStore.updateAutoMarketRule(t.name, { buyMaxPrice: val })
@@ -364,7 +364,7 @@ export function AutoMarketPanel() {
                         min={0}
                         max={9999}
                         step={1}
-                        inputWidth="34px"
+                        width="76px"
                         highlight={rule.maxBuyQty > 0}
                         onChange={(val) =>
                           gachaStore.updateAutoMarketRule(t.name, { maxBuyQty: val })

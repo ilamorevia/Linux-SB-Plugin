@@ -146,8 +146,8 @@ export function PullTab() {
             </div>
           </div>
 
-          <div class="lsb-row-between">
-            <div class="lsb-field">
+          <div class="lsb-row-between" style={{ gap: '8px' }}>
+            <div class="lsb-field" style={{ gap: '6px' }}>
               <label>百连次数</label>
               <NumberStepper
                 value={config.pullBatches}
@@ -155,12 +155,12 @@ export function PullTab() {
                 max={1000}
                 step={1}
                 unit="次"
-                inputWidth="42px"
+                width="118px"
                 disabled={taskState.running}
                 onChange={(val) => gachaStore.updateConfig({ pullBatches: val })}
               />
               <div class="lsb-preset-group">
-                {[1, 10, 50, 100, 200, 500].map((n) => (
+                {[1, 10, 50, 100, 200].map((n) => (
                   <button
                     key={n}
                     type="button"
@@ -186,14 +186,14 @@ export function PullTab() {
                 </button>
               </div>
             </div>
-            <div class="lsb-field">
+            <div class="lsb-field" style={{ gap: '6px' }}>
               <label>保底余额</label>
               <NumberStepper
                 value={config.pullMinBalance}
                 min={0}
                 step={800}
                 unit="积分"
-                inputWidth="60px"
+                width="118px"
                 disabled={taskState.running}
                 onChange={(val) => gachaStore.updateConfig({ pullMinBalance: val })}
               />
