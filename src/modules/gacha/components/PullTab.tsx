@@ -27,6 +27,7 @@ export function PullTab() {
   const [, setTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [statsView, setStatsView] = useState<'session' | 'history'>('session');
 
   useEffect(() => {
@@ -289,17 +290,7 @@ export function PullTab() {
               />
               <button
                 class="lsb-btn sm danger-soft"
-                onClick={() => {
-                  if (statsView === 'session') {
-                    if (window.confirm('确定清除本次任务的抽卡统计吗？')) {
-                      gachaStore.resetSessionStats();
-                      appRuntime.log('info', '抽取', '已清除本次任务抽卡统计');
-                    }
-                  } else if (window.confirm('确定清除本地保存的历史抽卡统计吗？')) {
-                    gachaStore.resetHistoryStats();
-                    appRuntime.log('info', '抽取', '已清除本地历史抽卡统计');
-                  }
-                }}
+                onClick={() => setClearConfirmOpen(true)}
               >
                 清除
               </button>
@@ -397,6 +388,40 @@ export function PullTab() {
         </div>
         <div>
           • 余额不足 800 或低于保底 <strong>{formatNumber(minBalance)}</strong> 时自动停止
+        </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={clearConfirmOpen}
+        title={statsView === 'session' ? '清除本次任务抽卡统计' : '清除历史累计抽卡统计'}
+        onClose={() => setClearConfirmOpen(false)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setClearConfirmOpen(false)}>
+              取消
+            </button>
+            <button
+              class="lsb-btn danger"
+              onClick={() => {
+                setClearConfirmOpen(false);
+                if (statsView === 'session') {
+                  gachaStore.resetSessionStats();
+                  appRuntime.log('info', '抽取', '已清除本次任务抽卡统计');
+                } else {
+                  gachaStore.resetHistoryStats();
+                  appRuntime.log('info', '抽取', '已清除本地历史抽卡统计');
+                }
+              }}
+            >
+              确认清除
+            </button>
+          </>
+        }
+      >
+        <div>
+          {statsView === 'session'
+            ? '确定清除本次任务的抽卡统计数据吗？不会影响历史累计记录。'
+            : '确定清除本地保存的所有历史抽卡统计数据吗？清除后无法恢复。'}
         </div>
       </ConfirmModal>
 

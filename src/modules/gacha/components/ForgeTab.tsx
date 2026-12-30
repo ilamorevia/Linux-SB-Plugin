@@ -55,6 +55,7 @@ export function ForgeTab() {
   const [previewPlans, setPreviewPlans] = useState<ForgeTierPlanSummary[] | null>(null);
   const [rebelConfirmed, setRebelConfirmed] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [statsView, setStatsView] = useState<'session' | 'history'>('session');
 
   useEffect(() => {
@@ -451,17 +452,7 @@ export function ForgeTab() {
               />
               <button
                 class="lsb-btn sm danger-soft"
-                onClick={() => {
-                  if (statsView === 'session') {
-                    if (window.confirm('确定清除本次任务的熔炼统计吗？')) {
-                      gachaStore.resetSessionForgeStats();
-                      appRuntime.log('info', '熔炼', '已清除本次任务熔炼统计');
-                    }
-                  } else if (window.confirm('确定清除本地保存的历史熔炼统计吗？')) {
-                    gachaStore.resetForgeStats();
-                    appRuntime.log('info', '熔炼', '已清除本地历史熔炼统计');
-                  }
-                }}
+                onClick={() => setClearConfirmOpen(true)}
               >
                 清除
               </button>
@@ -605,6 +596,40 @@ export function ForgeTab() {
             </div>
           );
         })}
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={clearConfirmOpen}
+        title={statsView === 'session' ? '清除本次任务熔炼统计' : '清除历史累计熔炼统计'}
+        onClose={() => setClearConfirmOpen(false)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setClearConfirmOpen(false)}>
+              取消
+            </button>
+            <button
+              class="lsb-btn danger"
+              onClick={() => {
+                setClearConfirmOpen(false);
+                if (statsView === 'session') {
+                  gachaStore.resetSessionForgeStats();
+                  appRuntime.log('info', '熔炼', '已清除本次任务熔炼统计');
+                } else {
+                  gachaStore.resetForgeStats();
+                  appRuntime.log('info', '熔炼', '已清除本地历史熔炼统计');
+                }
+              }}
+            >
+              确认清除
+            </button>
+          </>
+        }
+      >
+        <div>
+          {statsView === 'session'
+            ? '确定清除本次任务的熔炼统计数据吗？不会影响历史累计记录。'
+            : '确定清除本地保存的所有历史熔炼统计数据吗？清除后无法恢复。'}
+        </div>
       </ConfirmModal>
 
       <div class="lsb-tab-footer">

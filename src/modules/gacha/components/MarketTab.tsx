@@ -158,6 +158,7 @@ export function MarketTab() {
   const [orderSideFilter, setOrderSideFilter] = useState<'all' | 'sell' | 'buy'>('all');
   const [orderQuery, setOrderQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pendingCancelListing, setPendingCancelListing] = useState<MyListing | null>(null);
 
   const [customQuery, setCustomQuery] = useState('');
   const [scanRarity, setScanRarity] = useState<Rarity>('ssr');
@@ -587,12 +588,15 @@ export function MarketTab() {
     }
   };
 
-  const handleCancelListing = async (listing: MyListing) => {
+  const handleCancelListing = (listing: MyListing) => {
     if (!listing.isActive) return;
-    const ok = window.confirm(
-      `${settings.dryRun ? '[模拟模式] ' : ''}确定撤回在售排单 ${listing.orderCode || '#' + listing.listingId}「${listing.name}」（单价 ${listing.unitPrice}，剩余 ${listing.remaining} 个）吗？`,
-    );
-    if (!ok) return;
+    setPendingCancelListing(listing);
+  };
+
+  const executeCancelListing = async () => {
+    const listing = pendingCancelListing;
+    if (!listing || !listing.isActive) return;
+    setPendingCancelListing(null);
     const controller = appRuntime.beginTask(`撤回排单：${listing.name}`, 1);
     try {
       const res = await gachaStore.service.cancelListing(
@@ -1554,6 +1558,35 @@ export function MarketTab() {
             </tbody>
           </table>
         </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={pendingCancelListing !== null}
+        title="确认撤回在售排单"
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setPendingCancelListing(null)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setPendingCancelListing(null)}>
+              取消
+            </button>
+            <button class="lsb-btn danger" onClick={() => void executeCancelListing()}>
+              {settings.dryRun ? '确认模拟撤回' : '确认撤回'}
+            </button>
+          </>
+        }
+      >
+        {pendingCancelListing && (
+          <div>
+            确定撤回排单{' '}
+            <strong>{pendingCancelListing.orderCode || `#${pendingCancelListing.listingId}`}</strong>「
+            <strong>
+              {pendingCancelListing.icon} {pendingCancelListing.name}
+            </strong>
+            」（单价 <strong>{formatNumber(pendingCancelListing.unitPrice)}</strong>，剩余{' '}
+            <strong>{formatNumber(pendingCancelListing.remaining)}</strong> 个）吗？
+          </div>
+        )}
       </ConfirmModal>
 
       <div class="lsb-tab-footer">
