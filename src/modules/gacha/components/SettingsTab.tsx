@@ -13,7 +13,6 @@ import {
   getSsrKeepCount,
   isRecycleForbiddenTitle,
   isTitleRecycleAllowed,
-  isUrInstanceProtected,
   makeUrProtectKey,
 } from '../logic';
 import { parseModalConfirmForm } from '../parsers';
@@ -25,6 +24,26 @@ import {
   type ForgeSourceRarity,
   type ProfileTitleItem,
 } from '../types';
+
+function EquipIcon({ equipped }: { equipped: boolean }) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M2.4 12.2h11.2l.9-6.6-3.4 2.5L8 3.3 4.9 8.1 1.5 5.6l.9 6.6z"
+        fill={equipped ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        stroke-width="1.35"
+        stroke-linejoin="round"
+      />
+      <path
+        d="M3 13.8h10"
+        stroke="currentColor"
+        stroke-width="1.35"
+        stroke-linecap="round"
+      />
+    </svg>
+  );
+}
 
 function ShieldIcon({ filled }: { filled: boolean }) {
   return (
@@ -547,19 +566,6 @@ export function SettingsTab() {
     gachaStore.updateConfig({ ssrKeepCounts: next });
   };
 
-  const toggleUrProtect = (row: { key: string; instanceId: string }) => {
-    const next = new Set(config.urProtectedInstances);
-    const currentlyProtected = next.has(row.key) || (row.instanceId !== '' && next.has(row.instanceId));
-    if (currentlyProtected) {
-      next.delete(row.key);
-      if (row.instanceId) next.delete(row.instanceId);
-    } else {
-      next.add(row.key);
-      if (row.instanceId) next.add(row.instanceId);
-    }
-    gachaStore.updateConfig({ urProtectedInstances: Array.from(next) });
-  };
-
   const handleExportBackup = () => {
     const payload = {
       schemaVersion: 1,
@@ -696,17 +702,12 @@ export function SettingsTab() {
                   <span class="lsb-title-inline">
                     <span class="lsb-rarity ur">UR</span>
                     <span>编号称号</span>
-                    <HelpTip text="点击「佩戴」可直接切换至对应编号；点击右侧盾牌图标可开启/关闭该编号的出售保护。" />
+                    <HelpTip text="点击皇冠图标可佩戴或卸下对应 UR 编号；UR 称号已全站禁止批量上架或自动买卖。" />
                   </span>
                   <span class="lsb-muted lsb-num">{urSerialRows.length} 个编号</span>
                 </div>
                 <div class="lsb-title-grid">
                   {urSerialRows.map((row) => {
-                    const isProtected = isUrInstanceProtected(config.urProtectedInstances, {
-                      titleName: row.titleName,
-                      serial: row.serial,
-                      instanceId: row.instanceId,
-                    });
                     const actionKey = `ur:${row.key}`;
                     const busy = equippingKey === actionKey;
                     return (
@@ -730,10 +731,11 @@ export function SettingsTab() {
                               type="button"
                               class="lsb-equip-btn active"
                               disabled={busy || Boolean(equippingKey) || taskState.running || !row.profile.unequipForm}
-                              title="点击卸下当前佩戴"
+                              title={`已佩戴 #${row.serial}（点击卸下）`}
+                              aria-label={`卸下 ${row.titleName} #${row.serial}`}
                               onClick={() => void handleUnequip(actionKey, row.profile, row.serial)}
                             >
-                              {busy ? <Spinner size={10} /> : '已戴'}
+                              {busy ? <Spinner size={11} /> : <EquipIcon equipped />}
                             </button>
                           ) : (
                             <button
@@ -741,22 +743,14 @@ export function SettingsTab() {
                               class="lsb-equip-btn"
                               disabled={busy || Boolean(equippingKey) || taskState.running || !row.profile.equipForm}
                               title={`佩戴 #${row.serial}`}
+                              aria-label={`佩戴 ${row.titleName} #${row.serial}`}
                               onClick={() =>
                                 void handleEquip(actionKey, row.profile, row.instanceId, row.serial)
                               }
                             >
-                              {busy ? <Spinner size={10} /> : '佩戴'}
+                              {busy ? <Spinner size={11} /> : <EquipIcon equipped={false} />}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            class={`lsb-icon-toggle ${isProtected ? 'on-purple' : ''}`}
-                            title={isProtected ? '出售保护已开启（点击关闭）' : '开启该编号出售保护'}
-                            aria-label="切换 UR 出售保护"
-                            onClick={() => toggleUrProtect(row)}
-                          >
-                            <ShieldIcon filled={isProtected} />
-                          </button>
                         </div>
                       </div>
                     );
@@ -771,7 +765,7 @@ export function SettingsTab() {
                 <span class="lsb-title-inline">
                   <span class="lsb-rarity ssr">SSR</span>
                   <span>SSR 称号</span>
-                  <HelpTip text="「留」数字同时应用于回收与交易上架，上架时自动扣减该保留数；点击「佩戴」可直接穿戴。" />
+                  <HelpTip text="「留」数字同时应用于回收与交易上架；点击皇冠图标可直接佩戴或卸下。" />
                 </span>
                 <span class="lsb-muted lsb-num">
                   持有 {ssrList.filter((i) => i.count > 0).length} / {ssrList.length}
@@ -808,10 +802,11 @@ export function SettingsTab() {
                                 type="button"
                                 class="lsb-equip-btn active"
                                 disabled={busy || Boolean(equippingKey) || taskState.running || !item.profile.unequipForm}
-                                title="点击卸下当前佩戴"
+                                title={`已佩戴「${item.name}」（点击卸下）`}
+                                aria-label={`卸下 ${item.name}`}
                                 onClick={() => void handleUnequip(actionKey, item.profile!)}
                               >
-                                {busy ? <Spinner size={10} /> : '已戴'}
+                                {busy ? <Spinner size={11} /> : <EquipIcon equipped />}
                               </button>
                             ) : (
                               <button
@@ -819,9 +814,10 @@ export function SettingsTab() {
                                 class="lsb-equip-btn"
                                 disabled={busy || Boolean(equippingKey) || taskState.running || !item.profile.equipForm}
                                 title={`佩戴「${item.name}」`}
+                                aria-label={`佩戴 ${item.name}`}
                                 onClick={() => void handleEquip(actionKey, item.profile!)}
                               >
-                                {busy ? <Spinner size={10} /> : '佩戴'}
+                                {busy ? <Spinner size={11} /> : <EquipIcon equipped={false} />}
                               </button>
                             )
                           )}
@@ -861,7 +857,7 @@ export function SettingsTab() {
                       <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
                       <span>{RARITY_LABELS[tier]} 级称号</span>
                       {tier === 'sr' && (
-                        <HelpTip text="点击右侧盾牌图标开启/关闭熔炼保护（点亮红色即在熔炼页自动排除）；持有项可直接佩戴。" />
+                        <HelpTip text="皇冠图标用于佩戴/卸下；盾牌图标用于开启/关闭熔炼保护（点亮红色即在熔炼页自动排除）。" />
                       )}
                     </span>
                     <span class="lsb-muted lsb-num">
@@ -896,10 +892,11 @@ export function SettingsTab() {
                                   type="button"
                                   class="lsb-equip-btn active"
                                   disabled={busy || Boolean(equippingKey) || taskState.running || !t.profile.unequipForm}
-                                  title="点击卸下当前佩戴"
+                                  title={`已佩戴「${t.name}」（点击卸下）`}
+                                  aria-label={`卸下 ${t.name}`}
                                   onClick={() => void handleUnequip(actionKey, t.profile!)}
                                 >
-                                  {busy ? <Spinner size={10} /> : '已戴'}
+                                  {busy ? <Spinner size={11} /> : <EquipIcon equipped />}
                                 </button>
                               ) : (
                                 <button
@@ -907,9 +904,10 @@ export function SettingsTab() {
                                   class="lsb-equip-btn"
                                   disabled={busy || Boolean(equippingKey) || taskState.running || !t.profile.equipForm}
                                   title={`佩戴「${t.name}」`}
+                                  aria-label={`佩戴 ${t.name}`}
                                   onClick={() => void handleEquip(actionKey, t.profile!)}
                                 >
-                                  {busy ? <Spinner size={10} /> : '佩戴'}
+                                  {busy ? <Spinner size={11} /> : <EquipIcon equipped={false} />}
                                 </button>
                               )
                             )}

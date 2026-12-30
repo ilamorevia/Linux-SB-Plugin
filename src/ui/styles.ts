@@ -1582,42 +1582,43 @@ table.lsb-table tr.dimmed {
 .lsb-equip-btn {
   appearance: none;
   border: none;
-  background: var(--lsb-surface-solid);
-  color: var(--lsb-accent);
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border-radius: 7px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--lsb-text-tertiary);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  flex-shrink: 0;
   transition:
     background var(--lsb-dur-micro) ease,
     color var(--lsb-dur-micro) ease,
+    box-shadow var(--lsb-dur-micro) ease,
     transform var(--lsb-dur-micro) var(--lsb-ease-spring);
 }
 .lsb-equip-btn:hover:not(:disabled) {
-  background: var(--lsb-accent);
-  color: #ffffff;
-  transform: translateY(-1px);
+  background: var(--lsb-accent-soft);
+  color: var(--lsb-accent);
+  transform: scale(1.08);
 }
 .lsb-equip-btn:active:not(:disabled) {
-  transform: scale(0.93);
+  transform: scale(0.9);
 }
 .lsb-equip-btn.active {
   background: var(--lsb-accent);
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 122, 255, 0.28);
 }
 .lsb-equip-btn.active:hover:not(:disabled) {
   background: var(--lsb-warn);
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.28);
 }
 .lsb-equip-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.36;
   cursor: not-allowed;
 }
 .lsb-icon-toggle {
