@@ -7,7 +7,7 @@ import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalForgeTask, stopGlobalTask } from '../globalTasks';
-import { buildForgeTierPlan, exportForgeStatsToCsv } from '../logic';
+import { buildForgeTierPlan, exportForgeStatsToCsv, inspectRebelForgeRisk } from '../logic';
 import {
   FORGE_RULES,
   FORGE_TIER_ORDER,
@@ -23,6 +23,7 @@ export function ForgeTab() {
   const [, setTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [previewPlans, setPreviewPlans] = useState<ForgeTierPlanSummary[] | null>(null);
+  const [rebelConfirmed, setRebelConfirmed] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [statsTier, setStatsTier] = useState<ForgeSourceRarity>('n');
 
@@ -39,10 +40,8 @@ export function ForgeTab() {
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const heldByOther = isGlobalTaskHeldByOtherTab();
-  const materials = gachaStore.getForgeMaterials();
   const lastResult = gachaStore.getLastForgeResult();
   const forgeStats = gachaStore.getForgeStats();
-  const excludedSet = new Set(config.forgeExcludedTitles);
 
   const refreshForge = async () => {
     setLoading(true);
@@ -52,6 +51,7 @@ export function ForgeTab() {
       gachaStore.setForgeData(data.items, data.sourceRarityValues);
       if (data.balance !== null) gachaStore.setBalance(data.balance);
       setPreviewPlans(null);
+      setRebelConfirmed(false);
       appRuntime.log('info', '熔炼', `已加载熔炼材料：共 ${data.items.length} 种可熔炼称号`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -75,52 +75,27 @@ export function ForgeTab() {
     const ordered = FORGE_TIER_ORDER.filter((t) => current.has(t));
     gachaStore.updateConfig({ forgeTiers: ordered });
     setPreviewPlans(null);
+    setRebelConfirmed(false);
   };
 
-  const toggleExclude = (titleName: string) => {
-    const next = new Set(config.forgeExcludedTitles);
-    if (next.has(titleName)) next.delete(titleName);
-    else next.add(titleName);
-    gachaStore.updateConfig({ forgeExcludedTitles: Array.from(next) });
-    setPreviewPlans(null);
-  };
-
-  const knownTitleMap = new Map<string, { name: string; icon: string; rarity: ForgeSourceRarity; available?: number }>();
-  for (const item of gachaStore.getCatalog()) {
-    if (item.rarity === 'n' || item.rarity === 'r' || item.rarity === 'sr') {
-      knownTitleMap.set(`${item.rarity}:${item.name}`, {
-        name: item.name,
-        icon: item.icon,
-        rarity: item.rarity,
-      });
-    }
-  }
-  for (const m of materials) {
-    knownTitleMap.set(`${m.rarity}:${m.name}`, {
-      name: m.name,
-      icon: m.icon,
-      rarity: m.rarity,
-      available: m.available,
-    });
-  }
-  const allForgeableTitles = Array.from(knownTitleMap.values());
-
-  const generatePreview = async () => {
+  const generatePreview = async (overrideExcludedTitles?: string[]) => {
     setLoading(true);
     setLastError(null);
     try {
       const fresh = await gachaStore.service.fetchForgeCenter();
       gachaStore.setForgeData(fresh.items, fresh.sourceRarityValues);
       const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
+      const excludedTitles = overrideExcludedTitles ?? config.forgeExcludedTitles;
       const plans = selectedTiers.map((tier) =>
         buildForgeTierPlan(
           fresh.items,
           tier,
-          config.forgeExcludedTitles,
+          excludedTitles,
           config.forgeKeepCount,
           fresh.sourceRarityValues[tier],
         ),
       );
+      setRebelConfirmed(false);
       setPreviewPlans(plans);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -131,12 +106,29 @@ export function ForgeTab() {
     }
   };
 
+  const protectRebelAndRebuild = () => {
+    const next = Array.from(new Set([...config.forgeExcludedTitles, '反贼']));
+    gachaStore.updateConfig({ forgeExcludedTitles: next });
+    appRuntime.log('info', '熔炼', '已将「🤡 反贼」加入熔炼保护列表，正在重新生成预览');
+    void generatePreview(next);
+  };
+
+  const rebelRisk = previewPlans
+    ? inspectRebelForgeRisk(previewPlans, {
+        selectedTiers: FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t)),
+        forgeChain: config.forgeChain,
+        excludedTitles: config.forgeExcludedTitles,
+      })
+    : { hasRisk: false, directQty: 0, chainRisk: false };
+
   const executeForge = () => {
     const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
     if (selectedTiers.length === 0) return;
+    if (rebelRisk.hasRisk && !rebelConfirmed) return;
 
     setLastError(null);
     setPreviewPlans(null);
+    setRebelConfirmed(false);
     void startGlobalForgeTask({
       tiers: selectedTiers,
       forgeChain: config.forgeChain,
@@ -192,7 +184,10 @@ export function ForgeTab() {
       <div class="lsb-tab-scroll">
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>熔炼档位与策略</span>
+            <span class="lsb-title-inline">
+              <span>熔炼档位与策略</span>
+              <HelpTip text="不参与熔炼的保护称号请在「设置 → 我的称号 → SSR以下保护」中配置。" />
+            </span>
             <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshForge}>
               {loading ? '刷新中...' : '刷新库存'}
             </button>
@@ -454,76 +449,76 @@ export function ForgeTab() {
             </table>
           </div>
         </div>
-
-        <div class="lsb-card">
-          <div class="lsb-card-title">
-            <span class="lsb-title-inline">
-              <span>熔炼保护称号（{config.forgeExcludedTitles.length}）</span>
-              <HelpTip text="点击标签切换保护状态，已保护的 N / R / SR 称号不参与熔炼，与「设置 → 我的称号」同步。" />
-            </span>
-            <div class="lsb-row">
-              {config.forgeExcludedTitles.length > 0 && (
-                <button
-                  class="lsb-btn sm ghost"
-                  disabled={taskState.running}
-                  onClick={() => {
-                    gachaStore.updateConfig({ forgeExcludedTitles: [] });
-                    setPreviewPlans(null);
-                  }}
-                >
-                  清空
-                </button>
-              )}
-            </div>
-          </div>
-
-          {FORGE_TIER_ORDER.map((tier) => {
-            const list = allForgeableTitles.filter((t) => t.rarity === tier);
-            if (list.length === 0) return null;
-            return (
-              <div key={tier}>
-                <div style={{ marginBottom: '6px' }}>
-                  <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
-                </div>
-                <div class="lsb-chips">
-                  {list.map((t) => {
-                    const excluded = excludedSet.has(t.name);
-                    return (
-                      <button
-                        type="button"
-                        key={`${t.rarity}:${t.name}`}
-                        class={`lsb-chip ${excluded ? 'excluded' : ''}`}
-                        disabled={taskState.running}
-                        onClick={() => toggleExclude(t.name)}
-                      >
-                        {t.icon} {t.name}
-                        {t.available !== undefined ? ` · ${t.available}` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
       </div>
 
       <ConfirmModal
         open={previewPlans !== null}
         title="熔炼执行预览"
         badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
-        onClose={() => setPreviewPlans(null)}
+        onClose={() => {
+          setPreviewPlans(null);
+          setRebelConfirmed(false);
+        }}
         footer={
           <>
-            <button class="lsb-btn" onClick={() => setPreviewPlans(null)}>
+            <button
+              class="lsb-btn"
+              onClick={() => {
+                setPreviewPlans(null);
+                setRebelConfirmed(false);
+              }}
+            >
               取消
             </button>
-            <button class="lsb-btn primary" disabled={taskState.running} onClick={executeForge}>
-              {settings.dryRun ? '确认模拟熔炼' : '确认执行熔炼'}
+            <button
+              class={`lsb-btn ${rebelRisk.hasRisk ? 'danger' : 'primary'}`}
+              disabled={taskState.running || (rebelRisk.hasRisk && !rebelConfirmed)}
+              onClick={executeForge}
+            >
+              {settings.dryRun
+                ? '确认模拟熔炼'
+                : rebelRisk.hasRisk
+                  ? '确认包含「反贼」并熔炼'
+                  : '确认执行熔炼'}
             </button>
           </>
         }
       >
+        {rebelRisk.hasRisk && (
+          <div class="lsb-alert danger" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div>
+              <strong>高价值称号警告：</strong>
+              {rebelRisk.directQty > 0 ? (
+                <>
+                  本次熔炼将直接消耗 <strong>🤡 反贼 ×{formatNumber(rebelRisk.directQty)}</strong>
+                  {rebelRisk.chainRisk ? '，且链式熔炼新产出的「反贼」也会继续消耗' : ''}！
+                </>
+              ) : (
+                <>
+                  已开启链式熔炼（N→R→SR）且未保护 <strong>🤡 反贼</strong>，N 级新产出的「反贼」将被自动继续熔炼！
+                </>
+              )}
+            </div>
+            <div class="lsb-row-between">
+              <label class="lsb-row" style={{ gap: '6px', cursor: 'pointer', color: 'var(--lsb-text)' }}>
+                <input
+                  type="checkbox"
+                  checked={rebelConfirmed}
+                  onChange={(e) => setRebelConfirmed((e.target as HTMLInputElement).checked)}
+                />
+                <span>我已知晓风险，坚持熔炼「🤡 反贼」</span>
+              </label>
+              <button
+                type="button"
+                class="lsb-btn sm"
+                disabled={loading}
+                onClick={protectRebelAndRebuild}
+              >
+                一键保护「反贼」
+              </button>
+            </div>
+          </div>
+        )}
         {config.forgeChain && (
           <div class="lsb-alert info">
             已开启逐级链式熔炼：以下为当前库存的初始计划，执行时每档完成后会自动重新拉取最新库存。
@@ -561,7 +556,7 @@ export function ForgeTab() {
       <div class="lsb-tab-footer">
         <div class="lsb-muted">
           已选档位：<strong>{config.forgeTiers.map((t) => FORGE_RULES[t].sourceCode).join(' / ') || '无'}</strong> ·{' '}
-          {config.forgeChain ? '链式熔炼' : '仅当前档'} · 排除 {config.forgeExcludedTitles.length} 个
+          {config.forgeChain ? '链式熔炼' : '仅当前档'} · 保护 {config.forgeExcludedTitles.length} 个
         </div>
         {heldByOther ? (
           <button class="lsb-btn danger" onClick={stopGlobalTask}>
@@ -571,7 +566,7 @@ export function ForgeTab() {
           <button
             class="lsb-btn primary"
             disabled={loading || taskState.running || config.forgeTiers.length === 0}
-            onClick={generatePreview}
+            onClick={() => void generatePreview()}
           >
             生成熔炼预览
           </button>

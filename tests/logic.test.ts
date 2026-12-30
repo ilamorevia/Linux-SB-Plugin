@@ -21,6 +21,7 @@ import {
   groupActiveListingsByTargets,
   groupActivePublishableListingsByTitle,
   groupActiveSsrListingsByTitle,
+  inspectRebelForgeRisk,
   isMarketPublishableTitle,
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
@@ -152,6 +153,37 @@ describe('forge allocation & chunking logic', () => {
     expect(plan.batches[0].allocations[0].qty).toBe(3000);
     expect(plan.batches[1].forgeCount).toBe(500);
     expect(plan.batches[1].allocations[0].qty).toBe(1500);
+  });
+
+  it('detects direct and chained forge risk for R-rarity 反贼', () => {
+    const rItems: ForgeMaterialItem[] = [
+      { titleId: 8, name: '反贼', icon: '🤡', rarity: 'r', owned: 6, available: 6, desc: '' },
+      { titleId: 9, name: '常客', icon: '🏠', rarity: 'r', owned: 3, available: 3, desc: '' },
+    ];
+    const unprotectedPlan = buildForgeTierPlan(rItems, 'r', [], 0);
+    const directRisk = inspectRebelForgeRisk([unprotectedPlan], {
+      selectedTiers: ['r'],
+      forgeChain: false,
+      excludedTitles: [],
+    });
+    expect(directRisk).toEqual({ hasRisk: true, directQty: 6, chainRisk: false });
+
+    const protectedPlan = buildForgeTierPlan(rItems, 'r', ['反贼'], 0);
+    const safeRisk = inspectRebelForgeRisk([protectedPlan], {
+      selectedTiers: ['n', 'r'],
+      forgeChain: true,
+      excludedTitles: ['反贼'],
+    });
+    expect(safeRisk).toEqual({ hasRisk: false, directQty: 0, chainRisk: false });
+
+    // Even with 0 反贼 currently in bag, N->R->SR chain without protecting 反贼 flags chainRisk
+    const emptyRPlan = buildForgeTierPlan([], 'r', [], 0);
+    const chainOnlyRisk = inspectRebelForgeRisk([emptyRPlan], {
+      selectedTiers: ['n', 'r'],
+      forgeChain: true,
+      excludedTitles: [],
+    });
+    expect(chainOnlyRisk).toEqual({ hasRisk: true, directQty: 0, chainRisk: true });
   });
 });
 

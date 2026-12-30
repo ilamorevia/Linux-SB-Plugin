@@ -547,6 +547,48 @@ export function buildForgeTierPlan(
   };
 }
 
+export interface RebelForgeRisk {
+  hasRisk: boolean;
+  directQty: number;
+  chainRisk: boolean;
+}
+
+/**
+ * Inspect whether a planned forge run will directly consume R-rarity「反贼」
+ * or risk consuming newly produced「反贼」via N->R->SR chained forging.
+ */
+export function inspectRebelForgeRisk(
+  plans: ForgeTierPlanSummary[],
+  options: {
+    selectedTiers: ForgeSourceRarity[];
+    forgeChain: boolean;
+    excludedTitles: Iterable<string>;
+  },
+): RebelForgeRisk {
+  const excludedSet = new Set(options.excludedTitles);
+  let directQty = 0;
+  for (const plan of plans) {
+    if (plan.sourceRarity !== 'r') continue;
+    for (const batch of plan.batches) {
+      for (const alloc of batch.allocations) {
+        if (alloc.name === '反贼') {
+          directQty += alloc.qty;
+        }
+      }
+    }
+  }
+  const hasN = options.selectedTiers.includes('n');
+  const hasR = options.selectedTiers.includes('r');
+  const chainRisk =
+    options.forgeChain && hasN && hasR && !excludedSet.has('反贼');
+
+  return {
+    hasRisk: directQty > 0 || chainRisk,
+    directQty,
+    chainRisk,
+  };
+}
+
 /**
  * Conservative after-tax net proceeds for a single item at unitPrice (3% tax rounded up).
  */
