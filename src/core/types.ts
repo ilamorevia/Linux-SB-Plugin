@@ -11,6 +11,14 @@ export interface LogEntry {
   detail?: unknown;
 }
 
+export interface ToastItem {
+  id: string;
+  level: LogLevel;
+  module: string;
+  message: string;
+  createdAt: number;
+}
+
 export interface DelayRange {
   min: number;
   max: number;
@@ -35,10 +43,13 @@ export interface CoreSettings {
   showFabGlobally: boolean;
 }
 
+export type TabStatusDot = 'running' | 'bg' | 'paused' | null;
+
 export interface PluginTabDefinition {
   id: string;
   label: string;
   badge?: string;
+  getDot?: () => TabStatusDot;
   render: () => ComponentChildren;
 }
 

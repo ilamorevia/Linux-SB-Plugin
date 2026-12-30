@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import {
@@ -653,6 +654,50 @@ export function MarketTab() {
 
   const hasManualPriceRows = publishCandidates.some((item) => drafts[item.name]?.manualPrice);
 
+  const selectablePublishCandidates = publishCandidates.filter((item) => {
+    const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+    const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
+    const qty = drafts[item.name]?.quantity ?? defaultQty;
+    const eff = qty + (updateRelistMode ? item.activeRemaining : 0);
+    return eff > 0;
+  });
+  const selectedCandidateCount = selectablePublishCandidates.filter(
+    (item) => drafts[item.name]?.selected,
+  ).length;
+  const allCandidatesSelected =
+    selectablePublishCandidates.length > 0 &&
+    selectedCandidateCount === selectablePublishCandidates.length;
+  const someCandidatesSelected =
+    selectedCandidateCount > 0 && selectedCandidateCount < selectablePublishCandidates.length;
+
+  const toggleSelectAllPublish = () => {
+    if (selectablePublishCandidates.length === 0) return;
+    const nextSelected = !allCandidatesSelected;
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const item of selectablePublishCandidates) {
+        const keep = getSsrKeepCount(config.ssrKeepCounts, item.name, 0);
+        const defaultQty = calcDefaultSellQuantity(item.sellable, keep);
+        const old = next[item.name] ?? {
+          selected: false,
+          quantity: defaultQty,
+          manualQty: false,
+          unitPrice: null,
+          manualPrice: false,
+          durationHours: config.marketDurationHours,
+        };
+        const summary = summaries[`${item.rarity}:${item.name}`] ?? summaries[item.name];
+        const autoPrice =
+          nextSelected && !old.manualPrice
+            ? computeAutoListingPrice(summary, config.marketPricingStrategy, config.marketPriceDelta) ??
+              old.unitPrice
+            : old.unitPrice;
+        next[item.name] = { ...old, selected: nextSelected, unitPrice: autoPrice };
+      }
+      return next;
+    });
+  };
+
   const resetAllAutoPrices = () => {
     setDrafts((prev) => {
       const next = { ...prev };
@@ -722,11 +767,23 @@ export function MarketTab() {
               disabled={loadingOrders || taskState.running}
               onClick={refreshOrdersFirstPage}
             >
-              {loadingOrders ? '刷新中...' : '刷新记录'}
+              {loadingOrders ? (
+                <>
+                  <Spinner /> 刷新中
+                </>
+              ) : (
+                '刷新记录'
+              )}
             </button>
           ) : (
             <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshMine}>
-              {loading ? '刷新中...' : '刷新交易'}
+              {loading ? (
+                <>
+                  <Spinner /> 刷新中
+                </>
+              ) : (
+                '刷新交易'
+              )}
             </button>
           )}
         </div>
@@ -882,7 +939,19 @@ export function MarketTab() {
                 <table class="lsb-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '34px' }}>选</th>
+                      <th style={{ width: '34px' }}>
+                        <input
+                          type="checkbox"
+                          checked={allCandidatesSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someCandidatesSelected;
+                          }}
+                          disabled={taskState.running || selectablePublishCandidates.length === 0}
+                          title={allCandidatesSelected ? '取消全选' : '全选所有可上架项'}
+                          aria-label="全选可上架称号"
+                          onChange={toggleSelectAllPublish}
+                        />
+                      </th>
                       <th>称号</th>
                       <th>近 3 档地板行情</th>
                       <th style={{ width: '92px' }}>{updateRelistMode ? '本次 / 合并' : '上架数'}</th>
@@ -890,7 +959,9 @@ export function MarketTab() {
                     </tr>
                   </thead>
                   <tbody>
-                    {publishCandidates.length === 0 ? (
+                    {loading && publishCandidates.length === 0 ? (
+                      <SkeletonRows cols={5} rows={4} />
+                    ) : publishCandidates.length === 0 ? (
                       <tr>
                         <td colSpan={5} class="lsb-muted">
                           暂无可上架的未锁定 SSR 或 R 级「反贼」称号
@@ -1219,7 +1290,9 @@ export function MarketTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleListingsChecked.length === 0 ? (
+                  {loading && visibleListingsChecked.length === 0 ? (
+                    <SkeletonRows cols={5} rows={4} />
+                  ) : visibleListingsChecked.length === 0 ? (
                     <tr>
                       <td colSpan={5} class="lsb-muted">
                         当前没有在售排单
@@ -1379,10 +1452,12 @@ export function MarketTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOrders.length === 0 ? (
+                  {loadingOrders && filteredOrders.length === 0 ? (
+                    <SkeletonRows cols={7} rows={5} />
+                  ) : filteredOrders.length === 0 ? (
                     <tr>
                       <td colSpan={7} class="lsb-muted">
-                        {loadingOrders ? '正在加载交易历史...' : '暂无匹配的交易记录'}
+                        暂无匹配的交易记录
                       </td>
                     </tr>
                   ) : (

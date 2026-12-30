@@ -1,9 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { TabStatusDot } from '../core/types';
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: ComponentChildren;
+  dot?: TabStatusDot;
 }
 
 interface SegmentedNavProps<T extends string> {
@@ -82,7 +84,10 @@ export function SegmentedNav<T extends string>({
             class={`lsb-seg-btn ${active ? 'active' : ''}`}
             onClick={() => onChange(opt.value)}
           >
-            {opt.label}
+            <span class="lsb-seg-label">
+              {opt.label}
+              {opt.dot && <span class={`lsb-tab-dot ${opt.dot}`} aria-hidden="true" />}
+            </span>
           </button>
         );
       })}

@@ -4,7 +4,8 @@ import { appRuntime } from '../core/runtime';
 import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../core/storage';
 import { detectSiteTheme, observeSiteTheme, type ThemeMode } from '../core/theme';
 import type { PluginTabDefinition } from '../core/types';
-import { formatTime } from '../core/utils';
+import { formatNumber, formatTime } from '../core/utils';
+import { ToastLayer } from './Feedback';
 import { HelpTipLayer } from './HelpTip';
 import { SegmentedNav } from './SegmentedNav';
 
@@ -45,6 +46,8 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
   const fgNotice = appRuntime.getForegroundNotice();
   const bgNotice = appRuntime.getBackgroundNotice();
   const statusSummary = appRuntime.getStatusSummary();
+  const pointsBalance = appRuntime.getPointsBalance();
+  const toasts = appRuntime.getToasts();
   const logs = appRuntime.getLogs();
   const errorLogCount = logs.filter((l) => l.level === 'error').length;
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
@@ -304,6 +307,16 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
               <span class={`lsb-pill ${settings.dryRun ? 'dry' : 'live'}`}>
                 {settings.dryRun ? '模拟模式' : '实盘模式'}
               </span>
+              {pointsBalance !== null && (
+                <span
+                  key={pointsBalance}
+                  class="lsb-balance-pill lsb-num"
+                  title="当前可用积分"
+                >
+                  <span class="lsb-balance-dot" aria-hidden="true" />
+                  {formatNumber(pointsBalance)}
+                </span>
+              )}
             </div>
             <div class="lsb-header-actions">
               <button
@@ -343,10 +356,16 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
             <SegmentedNav
               role="tablist"
               value={activeTab?.id ?? ''}
-              options={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}
+              options={tabs.map((tab) => ({
+                value: tab.id,
+                label: tab.label,
+                dot: tab.getDot?.() ?? null,
+              }))}
               onChange={(id) => setActiveTabId(id)}
             />
           </div>
+
+          <ToastLayer toasts={toasts} />
 
           <main class="lsb-main" key={activeTab?.id}>
             {activeTab?.render()}

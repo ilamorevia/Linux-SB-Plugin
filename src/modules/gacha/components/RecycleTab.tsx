@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, TaskAbortedError } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { gachaStore } from '../context';
 import {
@@ -68,6 +69,23 @@ export function RecycleTab() {
     const next = new Set(config.recycleSelectedTitles);
     if (next.has(name)) next.delete(name);
     else next.add(name);
+    gachaStore.updateConfig({ recycleSelectedTitles: Array.from(next) });
+    setConfirmOpen(false);
+  };
+
+  const allowedItems = items.filter((item) => isTitleRecycleAllowed(item.name, config.recycleAllowedTitles));
+  const selectedAllowedCount = allowedItems.filter((item) => selectedSet.has(item.name)).length;
+  const allAllowedSelected = allowedItems.length > 0 && selectedAllowedCount === allowedItems.length;
+  const someAllowedSelected = selectedAllowedCount > 0 && selectedAllowedCount < allowedItems.length;
+
+  const toggleSelectAllAllowed = () => {
+    if (allowedItems.length === 0) return;
+    const next = new Set(config.recycleSelectedTitles);
+    if (allAllowedSelected) {
+      for (const item of allowedItems) next.delete(item.name);
+    } else {
+      for (const item of allowedItems) next.add(item.name);
+    }
     gachaStore.updateConfig({ recycleSelectedTitles: Array.from(next) });
     setConfirmOpen(false);
   };
@@ -170,7 +188,13 @@ export function RecycleTab() {
                 比对市场价
               </button>
               <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshRecycle}>
-                {loading ? '刷新中...' : '刷新'}
+                {loading ? (
+                  <>
+                    <Spinner /> 刷新中
+                  </>
+                ) : (
+                  '刷新'
+                )}
               </button>
             </div>
           </div>
@@ -181,7 +205,19 @@ export function RecycleTab() {
             <table class="lsb-table">
               <thead>
                 <tr>
-                  <th style={{ width: '34px' }}>选</th>
+                  <th style={{ width: '34px' }}>
+                    <input
+                      type="checkbox"
+                      checked={allAllowedSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someAllowedSelected;
+                      }}
+                      disabled={taskState.running || allowedItems.length === 0}
+                      title={allAllowedSelected ? '取消全选已授权项' : '全选所有已开启回收权限的 SSR'}
+                      aria-label="全选已授权 SSR"
+                      onChange={toggleSelectAllAllowed}
+                    />
+                  </th>
                   <th>SSR 称号</th>
                   <th>拥有 / 可收 / 保留</th>
                   <th style={{ width: '88px' }}>本次回收</th>
@@ -189,7 +225,9 @@ export function RecycleTab() {
                 </tr>
               </thead>
               <tbody>
-                {items.length === 0 ? (
+                {loading && items.length === 0 ? (
+                  <SkeletonRows cols={5} rows={4} />
+                ) : items.length === 0 ? (
                   <tr>
                     <td colSpan={5} class="lsb-muted">
                       暂无可回收的未锁定 SSR 称号

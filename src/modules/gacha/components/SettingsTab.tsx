@@ -3,6 +3,7 @@ import { pluginRegistry } from '../../../core/registry';
 import { appRuntime } from '../../../core/runtime';
 import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../../../core/storage';
 import { downloadTextFile } from '../../../core/utils';
+import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { gachaStore } from '../context';
@@ -261,7 +262,13 @@ export function SettingsTab() {
               disabled={loadingProfile || taskState.running}
               onClick={refreshMyTitles}
             >
-              {loadingProfile ? '同步中...' : '同步背包'}
+              {loadingProfile ? (
+                <>
+                  <Spinner /> 同步中
+                </>
+              ) : (
+                '同步背包'
+              )}
             </button>
           ) : subView === 'recycle' ? (
             <button
@@ -316,7 +323,9 @@ export function SettingsTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ssrList.length === 0 ? (
+                  {loadingProfile && ssrList.length === 0 ? (
+                    <SkeletonRows cols={3} rows={5} />
+                  ) : ssrList.length === 0 ? (
                     <tr>
                       <td colSpan={3} class="lsb-muted">
                         点击右上角「同步背包」加载称号列表
@@ -529,23 +538,26 @@ export function SettingsTab() {
             <div class="lsb-row-between">
               <div class="lsb-field">
                 <label>市场税后价高于今日回收价 ≥</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100000}
-                  step={5}
-                  value={config.recycleMarketWarnDiff}
-                  disabled={taskState.running}
-                  onInput={(e) =>
-                    gachaStore.updateConfig({
-                      recycleMarketWarnDiff: Math.max(
-                        0,
-                        Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
-                      ),
-                    })
-                  }
-                />
-                <span class="lsb-muted">积分时提示</span>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100000}
+                    step={5}
+                    value={config.recycleMarketWarnDiff}
+                    disabled={taskState.running}
+                    style={{ width: '74px' }}
+                    onInput={(e) =>
+                      gachaStore.updateConfig({
+                        recycleMarketWarnDiff: Math.max(
+                          0,
+                          Number.parseInt((e.target as HTMLInputElement).value, 10) || 0,
+                        ),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">积分</span>
+                </span>
               </div>
             </div>
           </div>
@@ -622,120 +634,144 @@ export function SettingsTab() {
               恢复默认
             </button>
           </div>
-          <div class="lsb-row">
+          <div class="lsb-form-grid">
             <div class="lsb-field">
               <label>宽度</label>
-              <input
-                type="number"
-                min={PANEL_MIN_WIDTH}
-                max={1600}
-                step={20}
-                value={settings.panelDimensions.width}
-                onInput={(e) => {
-                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                  if (!Number.isFinite(raw)) return;
-                  appRuntime.updateSettings({
-                    panelSize: 'custom',
-                    panelDimensions: {
-                      width: Math.max(PANEL_MIN_WIDTH, Math.min(1600, raw)),
-                      height: settings.panelDimensions.height,
-                    },
-                  });
-                }}
-              />
-              <span class="lsb-muted">px</span>
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={PANEL_MIN_WIDTH}
+                  max={1600}
+                  step={20}
+                  value={settings.panelDimensions.width}
+                  style={{ width: '68px' }}
+                  onInput={(e) => {
+                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                    if (!Number.isFinite(raw)) return;
+                    appRuntime.updateSettings({
+                      panelSize: 'custom',
+                      panelDimensions: {
+                        width: Math.max(PANEL_MIN_WIDTH, Math.min(1600, raw)),
+                        height: settings.panelDimensions.height,
+                      },
+                    });
+                  }}
+                />
+                <span class="lsb-input-unit-suffix">px</span>
+              </span>
             </div>
             <div class="lsb-field">
               <label>高度</label>
-              <input
-                type="number"
-                min={PANEL_MIN_HEIGHT}
-                max={1400}
-                step={20}
-                value={settings.panelDimensions.height}
-                onInput={(e) => {
-                  const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
-                  if (!Number.isFinite(raw)) return;
-                  appRuntime.updateSettings({
-                    panelSize: 'custom',
-                    panelDimensions: {
-                      width: settings.panelDimensions.width,
-                      height: Math.max(PANEL_MIN_HEIGHT, Math.min(1400, raw)),
-                    },
-                  });
-                }}
-              />
-              <span class="lsb-muted">px</span>
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={PANEL_MIN_HEIGHT}
+                  max={1400}
+                  step={20}
+                  value={settings.panelDimensions.height}
+                  style={{ width: '68px' }}
+                  onInput={(e) => {
+                    const raw = Number.parseInt((e.target as HTMLInputElement).value, 10);
+                    if (!Number.isFinite(raw)) return;
+                    appRuntime.updateSettings({
+                      panelSize: 'custom',
+                      panelDimensions: {
+                        width: settings.panelDimensions.width,
+                        height: Math.max(PANEL_MIN_HEIGHT, Math.min(1400, raw)),
+                      },
+                    });
+                  }}
+                />
+                <span class="lsb-input-unit-suffix">px</span>
+              </span>
             </div>
           </div>
         </div>
 
         <div class="lsb-card" key="settings-delay">
           <div class="lsb-card-title">
-            <span>防风控请求间隔（毫秒）</span>
+            <span>防风控请求间隔</span>
           </div>
-          <div class="lsb-row">
+          <div class="lsb-form-grid">
             <div class="lsb-field">
               <label>读请求</label>
-              <input
-                type="number"
-                min={100}
-                max={10000}
-                step={100}
-                value={settings.readDelay.min}
-                onInput={(e) => {
-                  const min = Math.max(100, Number.parseInt((e.target as HTMLInputElement).value, 10) || 400);
-                  appRuntime.updateSettings({
-                    readDelay: { min, max: Math.max(min, settings.readDelay.max) },
-                  });
-                }}
-              />
-              <span>~</span>
-              <input
-                type="number"
-                min={100}
-                max={10000}
-                step={100}
-                value={settings.readDelay.max}
-                onInput={(e) => {
-                  const max = Math.max(settings.readDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 800);
-                  appRuntime.updateSettings({
-                    readDelay: { min: settings.readDelay.min, max },
-                  });
-                }}
-              />
-              <span class="lsb-muted">ms</span>
+              <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={100}
+                    max={10000}
+                    step={100}
+                    value={settings.readDelay.min}
+                    style={{ width: '54px' }}
+                    onInput={(e) => {
+                      const min = Math.max(100, Number.parseInt((e.target as HTMLInputElement).value, 10) || 400);
+                      appRuntime.updateSettings({
+                        readDelay: { min, max: Math.max(min, settings.readDelay.max) },
+                      });
+                    }}
+                  />
+                  <span class="lsb-input-unit-suffix">ms</span>
+                </span>
+                <span class="lsb-muted">~</span>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={100}
+                    max={10000}
+                    step={100}
+                    value={settings.readDelay.max}
+                    style={{ width: '54px' }}
+                    onInput={(e) => {
+                      const max = Math.max(settings.readDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 800);
+                      appRuntime.updateSettings({
+                        readDelay: { min: settings.readDelay.min, max },
+                      });
+                    }}
+                  />
+                  <span class="lsb-input-unit-suffix">ms</span>
+                </span>
+              </div>
             </div>
             <div class="lsb-field">
               <label>写请求</label>
-              <input
-                type="number"
-                min={200}
-                max={20000}
-                step={100}
-                value={settings.writeDelay.min}
-                onInput={(e) => {
-                  const min = Math.max(200, Number.parseInt((e.target as HTMLInputElement).value, 10) || 900);
-                  appRuntime.updateSettings({
-                    writeDelay: { min, max: Math.max(min, settings.writeDelay.max) },
-                  });
-                }}
-              />
-              <span>~</span>
-              <input
-                type="number"
-                min={200}
-                max={20000}
-                step={100}
-                value={settings.writeDelay.max}
-                onInput={(e) => {
-                  const max = Math.max(settings.writeDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1600);
-                  appRuntime.updateSettings({
-                    writeDelay: { min: settings.writeDelay.min, max },
-                  });
-                }}
-              />
-              <span class="lsb-muted">ms</span>
+              <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={200}
+                    max={20000}
+                    step={100}
+                    value={settings.writeDelay.min}
+                    style={{ width: '54px' }}
+                    onInput={(e) => {
+                      const min = Math.max(200, Number.parseInt((e.target as HTMLInputElement).value, 10) || 900);
+                      appRuntime.updateSettings({
+                        writeDelay: { min, max: Math.max(min, settings.writeDelay.max) },
+                      });
+                    }}
+                  />
+                  <span class="lsb-input-unit-suffix">ms</span>
+                </span>
+                <span class="lsb-muted">~</span>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={200}
+                    max={20000}
+                    step={100}
+                    value={settings.writeDelay.max}
+                    style={{ width: '54px' }}
+                    onInput={(e) => {
+                      const max = Math.max(settings.writeDelay.min, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1600);
+                      appRuntime.updateSettings({
+                        writeDelay: { min: settings.writeDelay.min, max },
+                      });
+                    }}
+                  />
+                  <span class="lsb-input-unit-suffix">ms</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>

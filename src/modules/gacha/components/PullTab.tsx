@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
@@ -115,6 +116,11 @@ export function PullTab() {
     if (b.localCount !== a.localCount) return b.localCount - a.localCount;
     return b.cloudCount - a.cloudCount;
   });
+  const maxLocalTitlePct = sortedTitles.reduce((m, row) => {
+    if (derived.totalHits <= 0) return m;
+    const hits = calcHitsFromCards(row.item.rarity, row.localCount);
+    return Math.max(m, (hits / derived.totalHits) * 100);
+  }, 0);
 
   return (
     <div class="lsb-tab-shell">
@@ -128,41 +134,81 @@ export function PullTab() {
             <div class="lsb-row">
               <span class="lsb-pill info lsb-num">积分 {balance !== null ? formatNumber(balance) : '未加载'}</span>
               <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshHome}>
-                {loading ? '刷新中...' : '刷新'}
+                {loading ? (
+                  <>
+                    <Spinner /> 刷新中
+                  </>
+                ) : (
+                  '刷新'
+                )}
               </button>
             </div>
           </div>
 
-          <div class="lsb-row">
+          <div class="lsb-row-between">
             <div class="lsb-field">
               <label>百连次数</label>
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                value={config.pullBatches}
-                disabled={taskState.running}
-                onInput={(e) =>
-                  gachaStore.updateConfig({
-                    pullBatches: Math.max(1, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1),
-                  })
-                }
-              />
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={config.pullBatches}
+                  disabled={taskState.running}
+                  style={{ width: '58px' }}
+                  onInput={(e) =>
+                    gachaStore.updateConfig({
+                      pullBatches: Math.max(1, Number.parseInt((e.target as HTMLInputElement).value, 10) || 1),
+                    })
+                  }
+                />
+                <span class="lsb-input-unit-suffix">次</span>
+              </span>
+              <div class="lsb-preset-group">
+                {[1, 5, 10, 50].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    class={`lsb-preset-btn ${batches === n ? 'active' : ''}`}
+                    disabled={taskState.running}
+                    onClick={() => gachaStore.updateConfig({ pullBatches: n })}
+                  >
+                    ×{n}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  class={`lsb-preset-btn ${affordableBatches && batches === Math.min(1000, affordableBatches) ? 'active' : ''}`}
+                  disabled={taskState.running || affordableBatches === null || affordableBatches <= 0}
+                  title="填入当前余额最多可抽的百连次数"
+                  onClick={() => {
+                    if (affordableBatches && affordableBatches > 0) {
+                      gachaStore.updateConfig({ pullBatches: Math.min(1000, affordableBatches) });
+                    }
+                  }}
+                >
+                  最大
+                </button>
+              </div>
             </div>
             <div class="lsb-field">
-              <label>积分保底余额</label>
-              <input
-                type="number"
-                min={0}
-                step={100}
-                value={config.pullMinBalance}
-                disabled={taskState.running}
-                onInput={(e) =>
-                  gachaStore.updateConfig({
-                    pullMinBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                  })
-                }
-              />
+              <label>保底余额</label>
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={0}
+                  step={100}
+                  value={config.pullMinBalance}
+                  disabled={taskState.running}
+                  style={{ width: '74px' }}
+                  onInput={(e) =>
+                    gachaStore.updateConfig({
+                      pullMinBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                    })
+                  }
+                />
+                <span class="lsb-input-unit-suffix">积分</span>
+              </span>
             </div>
           </div>
 
@@ -256,7 +302,7 @@ export function PullTab() {
                   ? compareProbabilities(localPct, cloudPct)
                   : null;
               return (
-                <div class="lsb-stat-box highlight" key={feat.key}>
+                <div class={`lsb-stat-box highlight rarity-${feat.rarity}`} key={feat.key}>
                   <div class="lsb-stat-label">
                     <span class={`lsb-rarity ${feat.rarity}`}>{feat.label}</span>
                   </div>
@@ -281,7 +327,7 @@ export function PullTab() {
                   ? compareProbabilities(localPct, cloudPct)
                   : null;
               return (
-                <div class="lsb-stat-box" key={rarity}>
+                <div class={`lsb-stat-box rarity-${rarity}`} key={rarity}>
                   <div class="lsb-stat-label">
                     <span class={`lsb-rarity ${rarity}`}>
                       {rarity === 'n' ? `N · ${formatNumber(cards)}张` : RARITY_LABELS[rarity]}
@@ -328,6 +374,10 @@ export function PullTab() {
                       localPct !== null && cloudPct !== null
                         ? compareProbabilities(localPct, cloudPct)
                         : null;
+                    const barWidth =
+                      localPct !== null && maxLocalTitlePct > 0
+                        ? Math.max(localPct > 0 ? 3 : 0, Math.min(100, (localPct / maxLocalTitlePct) * 100))
+                        : 0;
                     return (
                       <tr key={`${item.rarity}:${item.name}`}>
                         <td>
@@ -339,7 +389,17 @@ export function PullTab() {
                         <td>{formatHits(hits)}</td>
                         <td>{formatNumber(localCount)}</td>
                         <td>
-                          <ProbValueBadge localPct={localPct} comparison={cmp} />
+                          <div class="lsb-prob-cell">
+                            <ProbValueBadge localPct={localPct} comparison={cmp} />
+                            {barWidth > 0 && (
+                              <div class="lsb-prob-bar-track">
+                                <div
+                                  class={`lsb-prob-bar-fill ${item.rarity}`}
+                                  style={{ width: `${barWidth.toFixed(1)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td class="lsb-muted">
                           {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}

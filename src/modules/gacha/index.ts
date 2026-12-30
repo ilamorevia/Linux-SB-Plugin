@@ -32,10 +32,41 @@ export const gachaModule: PluginModule = {
     );
   },
   getTabs: () => [
-    { id: 'gacha-pull', label: '抽取', render: () => h(PullTab, null) },
-    { id: 'gacha-forge', label: '熔炼', render: () => h(ForgeTab, null) },
+    {
+      id: 'gacha-pull',
+      label: '抽取',
+      getDot: () => {
+        const job = getPersistedGlobalJob();
+        if (job?.kind !== 'pull') return null;
+        const ts = appRuntime.getTaskState();
+        if (ts.running) return ts.paused ? 'paused' : 'running';
+        return hasActiveGlobalTask() ? 'running' : null;
+      },
+      render: () => h(PullTab, null),
+    },
+    {
+      id: 'gacha-forge',
+      label: '熔炼',
+      getDot: () => {
+        const job = getPersistedGlobalJob();
+        if (job?.kind !== 'forge') return null;
+        const ts = appRuntime.getTaskState();
+        if (ts.running) return ts.paused ? 'paused' : 'running';
+        return hasActiveGlobalTask() ? 'running' : null;
+      },
+      render: () => h(ForgeTab, null),
+    },
     { id: 'gacha-recycle', label: '回收', render: () => h(RecycleTab, null) },
-    { id: 'gacha-market', label: '交易', render: () => h(MarketTab, null) },
+    {
+      id: 'gacha-market',
+      label: '交易',
+      getDot: () => {
+        const bg = appRuntime.getBackgroundTaskState();
+        if (bg.running) return bg.paused ? 'paused' : 'bg';
+        return isAutoMonitorIntentActive() ? 'bg' : null;
+      },
+      render: () => h(MarketTab, null),
+    },
     { id: 'gacha-settings', label: '设置', render: () => h(SettingsTab, null) },
   ],
   getInitialTabId: (url: URL) => {

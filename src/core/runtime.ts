@@ -1,6 +1,6 @@
 import { SiteClient } from './siteClient';
 import { loadCoreSettings, saveCoreSettings } from './storage';
-import type { CoreSettings, LogEntry, LogLevel, TaskState } from './types';
+import type { CoreSettings, LogEntry, LogLevel, TaskState, ToastItem } from './types';
 import { TaskController, uid } from './utils';
 
 type Listener = () => void;
@@ -12,10 +12,15 @@ export interface TaskControlHooks {
 }
 
 const MAX_LOGS = 200;
+const MAX_TOASTS = 3;
+const TOAST_INFO_MODULES = new Set(['设置', '回收', '熔炼', '抽取', '交易', '交易历史', '云端统计']);
 
 export class AppRuntime {
   private settings: CoreSettings;
   private logs: LogEntry[] = [];
+  private toasts: ToastItem[] = [];
+  private toastTimers = new Map<string, number>();
+  private pointsBalance: number | null = null;
   private taskState: TaskState = { running: false, paused: false, label: '' };
   private bgTaskState: TaskState = { running: false, paused: false, label: '' };
   private foregroundNotice = '';
@@ -80,7 +85,76 @@ export class AppRuntime {
       detail,
     };
     this.logs = [entry, ...this.logs].slice(0, MAX_LOGS);
+
+    const shouldToast =
+      level === 'success' ||
+      level === 'error' ||
+      level === 'warn' ||
+      level === 'dryrun' ||
+      (level === 'info' && TOAST_INFO_MODULES.has(module));
+    if (shouldToast && module !== 'gacha-auto') {
+      this.pushToastInternal(level, module, message);
+    }
+
     this.emit();
+  }
+
+  private pushToastInternal(level: LogLevel, module: string, message: string): void {
+    const item: ToastItem = {
+      id: uid('toast'),
+      level,
+      module,
+      message,
+      createdAt: Date.now(),
+    };
+    const next = [item, ...this.toasts];
+    if (next.length > MAX_TOASTS) {
+      const removed = next.splice(MAX_TOASTS);
+      for (const old of removed) {
+        const t = this.toastTimers.get(old.id);
+        if (t !== undefined) {
+          clearTimeout(t);
+          this.toastTimers.delete(old.id);
+        }
+      }
+    }
+    this.toasts = next;
+
+    if (typeof window !== 'undefined') {
+      const duration = level === 'error' ? 3800 : level === 'warn' ? 3000 : 2300;
+      const timer = window.setTimeout(() => {
+        this.dismissToast(item.id);
+      }, duration);
+      this.toastTimers.set(item.id, timer);
+    }
+  }
+
+  getToasts(): ToastItem[] {
+    return this.toasts;
+  }
+
+  dismissToast(id: string): void {
+    const timer = this.toastTimers.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      this.toastTimers.delete(id);
+    }
+    const prevLen = this.toasts.length;
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+    if (this.toasts.length !== prevLen) {
+      this.emit();
+    }
+  }
+
+  getPointsBalance(): number | null {
+    return this.pointsBalance;
+  }
+
+  setPointsBalance(balance: number | null): void {
+    if (balance !== null && balance !== this.pointsBalance) {
+      this.pointsBalance = balance;
+      this.emit();
+    }
   }
 
   clearLogs(): void {

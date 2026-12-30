@@ -104,127 +104,145 @@ export function AutoMarketPanel() {
 
         {showAdvanced && (
           <>
-            <div class="lsb-row">
+            <div class="lsb-form-grid">
               <div class="lsb-field">
                 <label>轮询间隔</label>
-                <input
-                  type="number"
-                  min={5}
-                  max={600}
-                  value={autoCfg.intervalMinSec}
-                  style={{ width: '62px' }}
-                  onInput={(e) => {
-                    const min = Math.max(5, Number.parseInt((e.target as HTMLInputElement).value, 10) || 15);
-                    gachaStore.updateAutoMarket({
-                      intervalMinSec: min,
-                      intervalMaxSec: Math.max(min, autoCfg.intervalMaxSec),
-                    });
-                  }}
-                />
-                <span>~</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={600}
-                  value={autoCfg.intervalMaxSec}
-                  style={{ width: '62px' }}
-                  onInput={(e) => {
-                    const max = Math.max(
-                      autoCfg.intervalMinSec,
-                      Number.parseInt((e.target as HTMLInputElement).value, 10) || 30,
-                    );
-                    gachaStore.updateAutoMarket({ intervalMaxSec: max });
-                  }}
-                />
-                <span class="lsb-muted">秒</span>
+                <div class="lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
+                  <span class="lsb-input-unit">
+                    <input
+                      type="number"
+                      min={5}
+                      max={600}
+                      value={autoCfg.intervalMinSec}
+                      style={{ width: '48px' }}
+                      onInput={(e) => {
+                        const min = Math.max(5, Number.parseInt((e.target as HTMLInputElement).value, 10) || 15);
+                        gachaStore.updateAutoMarket({
+                          intervalMinSec: min,
+                          intervalMaxSec: Math.max(min, autoCfg.intervalMaxSec),
+                        });
+                      }}
+                    />
+                    <span class="lsb-input-unit-suffix">s</span>
+                  </span>
+                  <span class="lsb-muted">~</span>
+                  <span class="lsb-input-unit">
+                    <input
+                      type="number"
+                      min={5}
+                      max={600}
+                      value={autoCfg.intervalMaxSec}
+                      style={{ width: '48px' }}
+                      onInput={(e) => {
+                        const max = Math.max(
+                          autoCfg.intervalMinSec,
+                          Number.parseInt((e.target as HTMLInputElement).value, 10) || 30,
+                        );
+                        gachaStore.updateAutoMarket({ intervalMaxSec: max });
+                      }}
+                    />
+                    <span class="lsb-input-unit-suffix">s</span>
+                  </span>
+                </div>
               </div>
               <div class="lsb-field">
                 <label>压价 Δ</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={1000}
-                  value={autoCfg.repriceDelta}
-                  style={{ width: '58px' }}
-                  onInput={(e) =>
-                    gachaStore.updateAutoMarket({
-                      repriceDelta: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={autoCfg.repriceDelta}
+                    style={{ width: '64px' }}
+                    onInput={(e) =>
+                      gachaStore.updateAutoMarket({
+                        repriceDelta: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">积分</span>
+                </span>
               </div>
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>忽略孤单量</span>
                   <HelpTip text="忽略最前累计数量少于该值的低价孤单（防钓鱼单），0 表示不忽略。" />
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={500}
-                  value={autoCfg.ignoreSmallQty}
-                  style={{ width: '62px' }}
-                  onInput={(e) =>
-                    gachaStore.updateAutoMarket({
-                      ignoreSmallQty: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={autoCfg.ignoreSmallQty}
+                    style={{ width: '64px' }}
+                    onInput={(e) =>
+                      gachaStore.updateAutoMarket({
+                        ignoreSmallQty: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">个</span>
+                </span>
               </div>
               <div class="lsb-field">
                 <label>调价冷却</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={3600}
-                  value={autoCfg.repriceCooldownSec}
-                  style={{ width: '64px' }}
-                  onInput={(e) =>
-                    gachaStore.updateAutoMarket({
-                      repriceCooldownSec: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
-                <span class="lsb-muted">秒</span>
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    max={3600}
+                    value={autoCfg.repriceCooldownSec}
+                    style={{ width: '64px' }}
+                    onInput={(e) =>
+                      gachaStore.updateAutoMarket({
+                        repriceCooldownSec: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">秒</span>
+                </span>
               </div>
-            </div>
-
-            <div class="lsb-row">
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>积分保底余额</span>
                   <HelpTip text="账户余额低于此值时停止抄底买入。" />
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={autoCfg.minBalance}
-                  style={{ width: '92px' }}
-                  onInput={(e) =>
-                    gachaStore.updateAutoMarket({
-                      minBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={autoCfg.minBalance}
+                    style={{ width: '78px' }}
+                    onInput={(e) =>
+                      gachaStore.updateAutoMarket({
+                        minBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">积分</span>
+                </span>
               </div>
               <div class="lsb-field">
                 <label class="lsb-title-inline">
                   <span>本次买入预算上限</span>
                   <HelpTip text="本次启动自动盯盘最多消耗的积分上限，0 表示不限。" />
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  step={500}
-                  value={autoCfg.sessionBuyBudget}
-                  style={{ width: '92px' }}
-                  onInput={(e) =>
-                    gachaStore.updateAutoMarket({
-                      sessionBuyBudget: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                    })
-                  }
-                />
+                <span class="lsb-input-unit">
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={autoCfg.sessionBuyBudget}
+                    style={{ width: '78px' }}
+                    onInput={(e) =>
+                      gachaStore.updateAutoMarket({
+                        sessionBuyBudget: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                      })
+                    }
+                  />
+                  <span class="lsb-input-unit-suffix">积分</span>
+                </span>
               </div>
             </div>
 

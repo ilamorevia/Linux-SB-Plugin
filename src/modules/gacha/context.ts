@@ -347,6 +347,7 @@ export class GachaStore {
   setBalance(balance: number | null): void {
     if (balance !== null && balance !== this.balance) {
       this.balance = balance;
+      appRuntime.setPointsBalance(balance);
       appRuntime.setStatusSummary(`当前积分 ${formatNumber(balance)}`);
       this.emit();
     }
@@ -511,6 +512,7 @@ export class GachaStore {
     this.profileItems = items;
     if (balance !== undefined && balance !== null) {
       this.balance = balance;
+      appRuntime.setPointsBalance(balance);
       appRuntime.setStatusSummary(`当前积分 ${formatNumber(balance)}`);
     }
     this.emit();

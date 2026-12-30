@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
+import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { buildGithubUploadIssue, getUnuploadedDeltaSummary } from '../cloudStats';
 import { gachaStore } from '../context';
@@ -150,7 +151,13 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
             onClick={() => void handleSync()}
             title="从 GitHub stats-data 分支拉取最新全服汇总概率"
           >
-            {syncing ? '同步中...' : '同步云端'}
+            {syncing ? (
+              <>
+                <Spinner /> 同步中
+              </>
+            ) : (
+              '同步云端'
+            )}
           </button>
           <button
             class="lsb-btn sm primary"

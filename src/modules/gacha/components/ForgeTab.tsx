@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
@@ -178,6 +179,10 @@ export function ForgeTab() {
     if (b.localCount !== a.localCount) return b.localCount - a.localCount;
     return b.cloudCount - a.cloudCount;
   });
+  const maxForgeLocalPct = activeTierTitles.reduce((m, row) => {
+    if (activeTierDenom <= 0) return m;
+    return Math.max(m, (row.localCount / activeTierDenom) * 100);
+  }, 0);
 
   return (
     <div class="lsb-tab-shell">
@@ -189,7 +194,13 @@ export function ForgeTab() {
               <HelpTip text="不参与熔炼的保护称号请在「设置 → 我的称号 → SSR以下保护」中配置。" />
             </span>
             <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshForge}>
-              {loading ? '刷新中...' : '刷新库存'}
+              {loading ? (
+                <>
+                  <Spinner /> 刷新中
+                </>
+              ) : (
+                '刷新库存'
+              )}
             </button>
           </div>
 
@@ -238,19 +249,23 @@ export function ForgeTab() {
                 <span>其余称号保底保留数</span>
                 <HelpTip text="已佩戴称号自动保留 1 个，站内已锁定称号自动排除。" />
               </label>
-              <input
-                type="number"
-                min={0}
-                max={9999}
-                value={config.forgeKeepCount}
-                disabled={taskState.running}
-                onInput={(e) => {
-                  gachaStore.updateConfig({
-                    forgeKeepCount: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
-                  });
-                  setPreviewPlans(null);
-                }}
-              />
+              <span class="lsb-input-unit">
+                <input
+                  type="number"
+                  min={0}
+                  max={9999}
+                  value={config.forgeKeepCount}
+                  disabled={taskState.running}
+                  style={{ width: '64px' }}
+                  onInput={(e) => {
+                    gachaStore.updateConfig({
+                      forgeKeepCount: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
+                    });
+                    setPreviewPlans(null);
+                  }}
+                />
+                <span class="lsb-input-unit-suffix">个</span>
+              </span>
             </div>
           </div>
         </div>
@@ -426,6 +441,10 @@ export function ForgeTab() {
                       localPct !== null && cloudPct !== null
                         ? compareProbabilities(localPct, cloudPct)
                         : null;
+                    const barWidth =
+                      localPct !== null && maxForgeLocalPct > 0
+                        ? Math.max(localPct > 0 ? 3 : 0, Math.min(100, (localPct / maxForgeLocalPct) * 100))
+                        : 0;
                     return (
                       <tr key={item.name}>
                         <td>
@@ -436,7 +455,17 @@ export function ForgeTab() {
                         </td>
                         <td>{formatNumber(localCount)}</td>
                         <td>
-                          <ProbValueBadge localPct={localPct} comparison={cmp} />
+                          <div class="lsb-prob-cell">
+                            <ProbValueBadge localPct={localPct} comparison={cmp} />
+                            {barWidth > 0 && (
+                              <div class="lsb-prob-bar-track">
+                                <div
+                                  class={`lsb-prob-bar-fill ${item.rarity}`}
+                                  style={{ width: `${barWidth.toFixed(1)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td class="lsb-muted">
                           {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
