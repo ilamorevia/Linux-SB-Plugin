@@ -1060,8 +1060,9 @@ select:disabled {
   box-shadow: 0 2px 8px rgba(255, 59, 48, 0.22), var(--lsb-inner-highlight);
 }
 .lsb-btn.danger:hover:not(:disabled) {
-  filter: brightness(0.95);
-  box-shadow: 0 4px 12px rgba(255, 59, 48, 0.32), var(--lsb-inner-highlight);
+  background: var(--lsb-danger);
+  filter: brightness(0.92);
+  box-shadow: 0 4px 12px rgba(255, 59, 48, 0.34), var(--lsb-inner-highlight);
 }
 .lsb-btn.danger-soft {
   background: var(--lsb-danger-soft);
@@ -1071,13 +1072,18 @@ select:disabled {
   box-shadow: none;
 }
 .lsb-btn.danger-soft:hover:not(:disabled) {
-  opacity: 0.88;
+  background: rgba(255, 59, 48, 0.2);
 }
 .lsb-btn.warn {
   background: var(--lsb-warn);
   border-color: transparent;
   color: #ffffff;
   font-weight: 600;
+}
+.lsb-btn.warn:hover:not(:disabled) {
+  background: var(--lsb-warn);
+  filter: brightness(0.92);
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.3), var(--lsb-inner-highlight);
 }
 .lsb-btn.sm {
   height: 26px;
