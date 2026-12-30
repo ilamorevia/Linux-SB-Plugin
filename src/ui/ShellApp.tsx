@@ -298,15 +298,6 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
 
           <header class="lsb-header" onMouseDown={onDragStart}>
             <div class="lsb-title-wrap">
-              <div class="lsb-traffic">
-                <button
-                  type="button"
-                  class="lsb-traffic-btn minimize"
-                  title="收起为悬浮胶囊"
-                  aria-label="收起为悬浮胶囊"
-                  onClick={() => setCollapsed(true)}
-                />
-              </div>
               <span class="lsb-app-icon sm" dangerouslySetInnerHTML={{ __html: iconSvgRaw }} />
               <span class="lsb-title">Linux SB 称号助手</span>
               <span class={`lsb-pill ${settings.dryRun ? 'dry' : 'live'}`}>

@@ -272,51 +272,6 @@ export const SHADOW_STYLES = `
   gap: 8px;
   min-width: 0;
 }
-.lsb-traffic {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 2px;
-}
-.lsb-traffic-btn {
-  position: relative;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 0.5px solid rgba(0, 0, 0, 0.14);
-  padding: 0;
-  cursor: pointer;
-  transition: filter var(--lsb-dur-micro) ease, transform var(--lsb-dur-micro) var(--lsb-ease-spring);
-}
-.lsb-traffic-btn::after {
-  content: "−";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  color: rgba(70, 42, 0, 0.78);
-  opacity: 0;
-  transform: scale(0.6);
-  transition: opacity var(--lsb-dur-micro) ease, transform var(--lsb-dur-micro) var(--lsb-ease-spring);
-}
-.lsb-traffic-btn:hover {
-  filter: brightness(0.94);
-  transform: scale(1.12);
-}
-.lsb-traffic-btn:hover::after {
-  opacity: 1;
-  transform: scale(1);
-}
-.lsb-traffic-btn:active {
-  transform: scale(0.9);
-}
-.lsb-traffic-btn.minimize {
-  background: #ffbd2e;
-}
 .lsb-title {
   font-weight: 600;
   font-size: 13.5px;
