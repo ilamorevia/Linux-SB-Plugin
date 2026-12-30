@@ -1197,6 +1197,10 @@ select:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.lsb-select-label.is-placeholder {
+  color: var(--lsb-text-tertiary);
+  font-weight: 400;
+}
 .lsb-select-chevron {
   color: var(--lsb-text-tertiary);
   flex-shrink: 0;
@@ -1212,6 +1216,8 @@ select:disabled {
   left: 0;
   z-index: 60;
   min-width: max(100%, 108px);
+  max-height: 240px;
+  overflow-y: auto;
   padding: 4px;
   border-radius: 10px;
   background: var(--lsb-surface-solid);
@@ -1223,11 +1229,19 @@ select:disabled {
   transform-origin: top left;
   animation: lsb-tip-pop-bottom 160ms var(--lsb-ease-spring);
 }
+.lsb-select-popover.align-right {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
 .lsb-select-popover.open-up {
   top: auto;
   bottom: calc(100% + 5px);
   transform-origin: bottom left;
   animation: lsb-tip-pop-top 160ms var(--lsb-ease-spring);
+}
+.lsb-select-popover.open-up.align-right {
+  transform-origin: bottom right;
 }
 .lsb-select-item {
   appearance: none;

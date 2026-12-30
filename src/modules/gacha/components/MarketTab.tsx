@@ -35,6 +35,7 @@ import {
   MARKET_DURATION_OPTIONS,
   MARKET_MAX_PRICE,
   MARKET_MAX_QUANTITY,
+  OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
   type MarketPricingStrategy,
   type MyListing,
@@ -168,6 +169,7 @@ export function MarketTab() {
 
   const [customQuery, setCustomQuery] = useState('');
   const [scanRarity, setScanRarity] = useState<Rarity>('ssr');
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
 
   const initConfig = gachaStore.getConfig();
   const [drafts, setDrafts] = useState<Record<string, DraftState>>(() =>
@@ -361,6 +363,28 @@ export function MarketTab() {
     }
   }, [subView]);
 
+  useEffect(() => {
+    if (subView !== 'publish' || gachaStore.getCatalog().length > 0 || loadingCatalog) return;
+    let cancelled = false;
+    setLoadingCatalog(true);
+    void gachaStore.service
+      .fetchGachaHome()
+      .then((home) => {
+        if (cancelled) return;
+        if (home.catalog.length > 0) gachaStore.setCatalog(home.catalog);
+        if (home.balance !== null) gachaStore.setBalance(home.balance);
+      })
+      .catch(() => {
+        // non-blocking fallback to built-in SSR/known titles
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCatalog(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subView, scanRarity]);
+
   const scanTargets = async (
     targets: Array<{ titleId?: number; name: string; icon: string; rarity: Rarity }>,
     label: string,
@@ -460,13 +484,46 @@ export function MarketTab() {
     void scanTargets(targets, `扫描 ${RARITY_LABELS[scanRarity]} 稀有度行情 (${targets.length} 种)`);
   };
 
+  // Build selectable title options for the active scanRarity
+  const customTitleMap = new Map<string, TitleBadgeInfo>();
+  for (const c of gachaStore.getCatalog()) {
+    if (c.rarity === scanRarity && !customTitleMap.has(c.name)) {
+      customTitleMap.set(c.name, c);
+    }
+  }
+  if (scanRarity === 'ssr') {
+    for (const ssr of OFFICIAL_SSR_TITLES) {
+      if (!customTitleMap.has(ssr.name)) customTitleMap.set(ssr.name, ssr);
+    }
+  }
+  for (const t of AUTO_MONITOR_TITLES) {
+    if (t.rarity === scanRarity && !customTitleMap.has(t.name)) {
+      customTitleMap.set(t.name, t);
+    }
+  }
+  for (const p of publishable) {
+    if (p.rarity === scanRarity && !customTitleMap.has(p.name)) {
+      customTitleMap.set(p.name, { name: p.name, icon: p.icon, rarity: p.rarity });
+    }
+  }
+  for (const p of gachaStore.getProfileItems()) {
+    if (p.rarity === scanRarity && !customTitleMap.has(p.name)) {
+      customTitleMap.set(p.name, { name: p.name, icon: p.icon, rarity: p.rarity });
+    }
+  }
+  const customTitleCandidates = Array.from(customTitleMap.values());
+  const effectiveCustomTitle = customTitleMap.has(customQuery)
+    ? customQuery
+    : (customTitleCandidates[0]?.name ?? '');
+  const customTitleOptions = customTitleCandidates.map((t) => ({
+    value: t.name,
+    label: t.icon ? `${t.icon} ${t.name}` : t.name,
+  }));
+
   const scanCustomTitle = () => {
-    const q = customQuery.trim();
+    const q = effectiveCustomTitle.trim();
     if (!q) return;
-    const matchInCatalog =
-      gachaStore.getCatalog().find((c) => c.name === q) ||
-      publishable.find((p) => p.name === q);
-    const target = matchInCatalog ?? { name: q, icon: '', rarity: scanRarity };
+    const target = customTitleMap.get(q) ?? { name: q, icon: '', rarity: scanRarity };
     void scanTargets([target], `查询称号行情：${target.name}`);
   };
 
@@ -1232,17 +1289,19 @@ export function MarketTab() {
                   <button class="lsb-btn sm" disabled={taskState.running} onClick={scanByRarity}>
                     扫该稀有度
                   </button>
-                  <input
-                    type="text"
-                    placeholder="精确称号名单查..."
-                    value={customQuery}
-                    disabled={taskState.running}
-                    style={{ width: '148px' }}
-                    onInput={(e) => setCustomQuery((e.target as HTMLInputElement).value)}
+                  <SelectMenu<string>
+                    value={effectiveCustomTitle}
+                    minWidth="136px"
+                    align="right"
+                    placeholder={loadingCatalog ? '加载中...' : '选择称号'}
+                    disabled={taskState.running || customTitleOptions.length === 0}
+                    ariaLabel="选择要单查的称号"
+                    options={customTitleOptions}
+                    onChange={setCustomQuery}
                   />
                   <button
                     class="lsb-btn sm"
-                    disabled={taskState.running || !customQuery.trim()}
+                    disabled={taskState.running || !effectiveCustomTitle}
                     onClick={scanCustomTitle}
                   >
                     单查

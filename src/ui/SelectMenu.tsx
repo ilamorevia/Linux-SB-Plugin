@@ -11,6 +11,8 @@ export interface SelectMenuProps<T extends string | number> {
   onChange: (value: T) => void;
   disabled?: boolean;
   minWidth?: string;
+  align?: 'left' | 'right';
+  placeholder?: string;
   ariaLabel?: string;
 }
 
@@ -20,19 +22,21 @@ export function SelectMenu<T extends string | number>({
   onChange,
   disabled = false,
   minWidth,
+  align = 'left',
+  placeholder = '请选择',
   ariaLabel,
 }: SelectMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const [openUp, setOpenUp] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const selectedOption = options.find((o) => o.value === value) ?? options[0];
+  const selectedOption = options.find((o) => o.value === value);
 
   const toggleOpen = () => {
-    if (disabled) return;
+    if (disabled || options.length === 0) return;
     if (!open && wrapRef.current) {
       const rect = wrapRef.current.getBoundingClientRect();
-      const estimatedHeight = options.length * 30 + 16;
+      const estimatedHeight = Math.min(248, options.length * 30 + 16);
       const spaceBelow = window.innerHeight - rect.bottom;
       setOpenUp(spaceBelow < estimatedHeight && rect.top > estimatedHeight);
     }
@@ -79,13 +83,15 @@ export function SelectMenu<T extends string | number>({
         type="button"
         class={`lsb-select-btn ${open ? 'is-open' : ''}`}
         style={minWidth ? { minWidth } : undefined}
-        disabled={disabled}
+        disabled={disabled || options.length === 0}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={toggleOpen}
       >
-        <span class="lsb-select-label">{selectedOption?.label ?? ''}</span>
+        <span class={`lsb-select-label ${selectedOption ? '' : 'is-placeholder'}`}>
+          {selectedOption?.label ?? placeholder}
+        </span>
         <svg
           class="lsb-select-chevron"
           width="11"
@@ -105,7 +111,10 @@ export function SelectMenu<T extends string | number>({
       </button>
 
       {open && (
-        <div class={`lsb-select-popover ${openUp ? 'open-up' : ''}`} role="listbox">
+        <div
+          class={`lsb-select-popover ${openUp ? 'open-up' : ''} ${align === 'right' ? 'align-right' : ''}`}
+          role="listbox"
+        >
           {options.map((opt) => {
             const active = opt.value === value;
             return (
