@@ -572,19 +572,23 @@ export const SHADOW_STYLES = `
   border: none;
   background: var(--lsb-accent-soft);
   color: var(--lsb-accent);
-  height: 26px;
-  border-radius: 7px;
-  padding: 0 8px;
-  font-size: 11px;
+  height: 18px;
+  border-radius: 5px;
+  padding: 0 6px;
+  font-size: 10.5px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background var(--lsb-dur-micro) ease, color var(--lsb-dur-micro) ease;
 }
 .lsb-tag-btn:hover {
-  opacity: 0.82;
+  background: var(--lsb-accent);
+  color: #ffffff;
 }
 .lsb-depth-line {
   white-space: nowrap;

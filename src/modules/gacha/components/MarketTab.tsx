@@ -1007,7 +1007,7 @@ export function MarketTab() {
                           item.activeListings,
                           summary?.floorPrice ?? null,
                         );
-                        const showSubRow = willRelist || draft.unitPrice !== null;
+                        const showSubRow = willRelist || draft.unitPrice !== null || draft.manualPrice;
 
                         return (
                           <tr key={item.name} class={!draft.selected ? 'dimmed' : ''}>
@@ -1145,60 +1145,60 @@ export function MarketTab() {
                             </td>
                             <td class="col-center">
                               <div class="lsb-cell-stack">
-                                <div class="lsb-inline-input-group">
-                                  <NumberStepper
-                                    size="sm"
-                                    value={draft.unitPrice}
-                                    min={1}
-                                    max={MARKET_MAX_PRICE}
-                                    step={1}
-                                    placeholder="待扫盘"
-                                    width="108px"
-                                    disabled={taskState.running}
-                                    onClear={() =>
-                                      setDrafts((prev) => ({
-                                        ...prev,
-                                        [item.name]: { ...draft, unitPrice: null, manualPrice: true },
-                                      }))
-                                    }
-                                    onChange={(val) =>
-                                      setDrafts((prev) => ({
-                                        ...prev,
-                                        [item.name]: { ...draft, unitPrice: val, manualPrice: true },
-                                      }))
-                                    }
-                                  />
-                                  {draft.manualPrice && (
-                                    <button
-                                      type="button"
-                                      class="lsb-tag-btn"
-                                      title="已手改，点击恢复按策略自动填价"
-                                      onClick={() => {
-                                        const autoPrice = computeAutoListingPrice(
-                                          summary,
-                                          config.marketPricingStrategy,
-                                          config.marketPriceDelta,
-                                          ownSummary.minPrice,
-                                        );
-                                        setDrafts((prev) => ({
-                                          ...prev,
-                                          [item.name]: {
-                                            ...draft,
-                                            manualPrice: false,
-                                            unitPrice: autoPrice,
-                                          },
-                                        }));
-                                      }}
-                                    >
-                                      自动
-                                    </button>
-                                  )}
-                                </div>
+                                <NumberStepper
+                                  size="sm"
+                                  value={draft.unitPrice}
+                                  min={1}
+                                  max={MARKET_MAX_PRICE}
+                                  step={1}
+                                  placeholder="待扫盘"
+                                  width="108px"
+                                  disabled={taskState.running}
+                                  onClear={() =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [item.name]: { ...draft, unitPrice: null, manualPrice: true },
+                                    }))
+                                  }
+                                  onChange={(val) =>
+                                    setDrafts((prev) => ({
+                                      ...prev,
+                                      [item.name]: { ...draft, unitPrice: val, manualPrice: true },
+                                    }))
+                                  }
+                                />
                                 {showSubRow && (
-                                  <div class="lsb-cell-sub">
-                                    {draft.unitPrice !== null
-                                      ? `税后 ${formatNumber(calcMarketNetPrice(draft.unitPrice))}`
-                                      : '\u00A0'}
+                                  <div class="lsb-cell-sub lsb-row" style={{ gap: '5px', flexWrap: 'nowrap' }}>
+                                    {draft.unitPrice !== null ? (
+                                      <span>税后 {formatNumber(calcMarketNetPrice(draft.unitPrice))}</span>
+                                    ) : !draft.manualPrice ? (
+                                      '\u00A0'
+                                    ) : null}
+                                    {draft.manualPrice && (
+                                      <button
+                                        type="button"
+                                        class="lsb-tag-btn"
+                                        title="已手改，点击恢复按策略自动填价"
+                                        onClick={() => {
+                                          const autoPrice = computeAutoListingPrice(
+                                            summary,
+                                            config.marketPricingStrategy,
+                                            config.marketPriceDelta,
+                                            ownSummary.minPrice,
+                                          );
+                                          setDrafts((prev) => ({
+                                            ...prev,
+                                            [item.name]: {
+                                              ...draft,
+                                              manualPrice: false,
+                                              unitPrice: autoPrice,
+                                            },
+                                          }));
+                                        }}
+                                      >
+                                        自动
+                                      </button>
+                                    )}
                                   </div>
                                 )}
                               </div>
