@@ -43,7 +43,7 @@ export function ExportMenuButton({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {label} ▾
+        {label}
       </button>
       {open && (
         <div class="lsb-menu-popover" role="menu">
