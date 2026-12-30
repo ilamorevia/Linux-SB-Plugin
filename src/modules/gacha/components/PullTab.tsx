@@ -160,7 +160,7 @@ export function PullTab() {
                 onChange={(val) => gachaStore.updateConfig({ pullBatches: val })}
               />
               <div class="lsb-preset-group">
-                {[1, 5, 10, 50].map((n) => (
+                {[1, 10, 50, 100, 200, 500].map((n) => (
                   <button
                     key={n}
                     type="button"

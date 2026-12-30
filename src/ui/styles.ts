@@ -338,8 +338,9 @@ export const SHADOW_STYLES = `
 }
 .lsb-segmented.compact {
   display: inline-flex;
-  border-radius: 9px;
-  padding: 2.5px;
+  height: 26px;
+  border-radius: 7px;
+  padding: 2px;
 }
 .lsb-seg-indicator {
   position: absolute;
@@ -357,9 +358,9 @@ export const SHADOW_STYLES = `
   will-change: transform, width;
 }
 .lsb-segmented.compact .lsb-seg-indicator {
-  top: 2.5px;
-  bottom: 2.5px;
-  border-radius: 7px;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 5.5px;
 }
 .lsb-seg-btn {
   position: relative;
@@ -369,22 +370,28 @@ export const SHADOW_STYLES = `
   border: none;
   background: transparent;
   color: var(--lsb-text-secondary);
-  padding: 6px 12px;
+  height: 28px;
+  padding: 0 12px;
   border-radius: 7.5px;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1;
   letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition:
     color var(--lsb-dur-micro) ease,
     transform var(--lsb-dur-micro) var(--lsb-ease-spring);
 }
 .lsb-segmented.compact .lsb-seg-btn {
   flex: 0 1 auto;
-  padding: 5px 12px;
-  font-size: 12.5px;
-  border-radius: 7px;
+  height: 22px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 5.5px;
 }
 .lsb-seg-btn:hover:not(.active) {
   color: var(--lsb-text);
@@ -565,10 +572,15 @@ export const SHADOW_STYLES = `
   border: none;
   background: var(--lsb-accent-soft);
   color: var(--lsb-accent);
-  border-radius: 5px;
-  padding: 2px 6px;
-  font-size: 10.5px;
+  height: 26px;
+  border-radius: 7px;
+  padding: 0 8px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 .lsb-tag-btn:hover {
@@ -639,7 +651,7 @@ export const SHADOW_STYLES = `
   white-space: nowrap;
 }
 
-/* Apple-style Inputs & Selects (clean numeric controls + embedded unit pills) */
+/* Apple-style Inputs & Selects (strict unified heights: 26px compact / 28px standard) */
 input[type="text"],
 input[type="number"],
 select,
@@ -648,12 +660,21 @@ textarea {
   background: var(--lsb-fill);
   color: var(--lsb-text);
   border: 0.5px solid transparent;
-  border-radius: var(--lsb-radius-ctrl);
-  padding: 5px 9px;
-  font-size: 12.5px;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 12px;
   font-family: inherit;
   font-variant-numeric: tabular-nums;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+input[type="text"],
+select {
+  height: 26px;
+  line-height: 26px;
+}
+textarea {
+  padding: 6px 9px;
+  line-height: 1.45;
 }
 input[type="number"] {
   width: 82px;
@@ -835,19 +856,26 @@ input[type="number"]::-webkit-inner-spin-button {
 .lsb-preset-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 .lsb-preset-btn {
   appearance: none;
   border: 0.5px solid var(--lsb-separator);
   background: var(--lsb-surface-solid);
   color: var(--lsb-text-secondary);
-  border-radius: 6px;
-  padding: 2.5px 7px;
-  font-size: 11px;
+  height: 28px;
+  border-radius: var(--lsb-radius-ctrl);
+  padding: 0 9px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  white-space: nowrap;
   transition:
     background var(--lsb-dur-micro) ease,
     color var(--lsb-dur-micro) ease,
@@ -972,16 +1000,18 @@ select:disabled {
   transform: translateX(12px);
 }
 
-/* Minimalist Apple Buttons — Anticipation Hover + Squash & Stretch Press */
+/* Minimalist Apple Buttons — Strict 28px (default) / 26px (sm) Unified Height */
 .lsb-btn {
   appearance: none;
   border: 0.5px solid var(--lsb-separator);
   background: var(--lsb-surface-solid);
   color: var(--lsb-text);
+  height: 28px;
   border-radius: var(--lsb-radius-ctrl);
-  padding: 5.5px 11px;
+  padding: 0 12px;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1;
   letter-spacing: -0.01em;
   cursor: pointer;
   display: inline-flex;
@@ -1047,7 +1077,8 @@ select:disabled {
   font-weight: 600;
 }
 .lsb-btn.sm {
-  padding: 4px 9px;
+  height: 26px;
+  padding: 0 10px;
   font-size: 11.5px;
   border-radius: 7px;
 }
@@ -1055,7 +1086,7 @@ select:disabled {
   background: transparent;
   border-color: transparent;
   color: var(--lsb-text-secondary);
-  padding: 4px 7px;
+  padding: 0 8px;
   box-shadow: none;
 }
 .lsb-btn.ghost:hover:not(:disabled) {
