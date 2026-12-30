@@ -1957,16 +1957,105 @@ table.lsb-table tr.dimmed {
   background: rgba(152, 152, 157, 0.16);
   color: var(--lsb-text-secondary);
 }
-.lsb-cloud-bar {
+/* Minimalist Cloud Stats Strip & Grouped Stat Tiles */
+.lsb-cloud-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lsb-cloud-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 11px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 2px 0 8px;
+  border-bottom: 0.5px solid var(--lsb-separator-subtle);
+  font-size: 11.5px;
+  color: var(--lsb-text-secondary);
+}
+.lsb-cloud-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lsb-cloud-meta strong {
+  color: var(--lsb-text);
+  font-weight: 600;
+}
+.lsb-cloud-svg {
+  color: var(--lsb-text-tertiary);
+  flex-shrink: 0;
+}
+.lsb-cloud-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.lsb-cloud-icon-btn {
+  appearance: none;
+  border: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--lsb-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background var(--lsb-dur-micro) ease,
+    color var(--lsb-dur-micro) ease,
+    transform var(--lsb-dur-micro) var(--lsb-ease-spring);
+}
+.lsb-cloud-icon-btn:hover:not(:disabled) {
   background: var(--lsb-fill);
-  font-size: 12px;
+  color: var(--lsb-text);
+  transform: scale(1.06);
+}
+.lsb-cloud-icon-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+.lsb-cloud-icon-btn:disabled {
+  color: var(--lsb-text-tertiary);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.lsb-cloud-icon-btn.is-spinning svg {
+  animation: lsb-spin 0.8s linear infinite;
+}
+.lsb-cloud-upload-pill {
+  appearance: none;
+  border: 0.5px solid rgba(0, 122, 255, 0.24);
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--lsb-accent-soft);
+  color: var(--lsb-accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--lsb-dur-micro) ease,
+    color var(--lsb-dur-micro) ease,
+    transform var(--lsb-dur-micro) var(--lsb-ease-spring);
+}
+.lsb-cloud-upload-pill:hover {
+  background: var(--lsb-accent);
+  border-color: transparent;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.lsb-cloud-upload-pill:active {
+  transform: scale(0.94);
 }
 .lsb-cloud-pending {
   display: flex;
@@ -1976,6 +2065,143 @@ table.lsb-table tr.dimmed {
   border-radius: 10px;
   background: var(--lsb-accent-soft);
   font-size: 12px;
+}
+
+/* Grouped 3-Column Soft Stat Tile Grid */
+.lsb-stat-empty {
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: var(--lsb-fill);
+  color: var(--lsb-text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+.lsb-stat-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lsb-stat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.lsb-stat-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lsb-stat-group-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lsb-text);
+}
+.lsb-stat-group-meta {
+  font-size: 11px;
+  color: var(--lsb-text-secondary);
+  white-space: nowrap;
+}
+.lsb-stat-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.lsb-panel.size-compact .lsb-stat-tile-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lsb-stat-tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px 9px;
+  border-radius: 10px;
+  background: var(--lsb-fill);
+  border: 0.5px solid transparent;
+  transition:
+    background var(--lsb-dur-micro) ease,
+    border-color var(--lsb-dur-micro) ease,
+    transform var(--lsb-dur-micro) var(--lsb-ease-spring),
+    opacity var(--lsb-dur-micro) ease;
+}
+.lsb-stat-tile:hover {
+  background: var(--lsb-fill-hover);
+  transform: translateY(-1px);
+}
+.lsb-stat-tile.is-empty {
+  opacity: 0.64;
+}
+.lsb-stat-tile.is-empty:hover {
+  opacity: 1;
+}
+.lsb-stat-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.lsb-stat-tile-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lsb-text);
+}
+.lsb-stat-tile-icon {
+  font-size: 13.5px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.lsb-stat-tile-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lsb-stat-tile-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--lsb-text);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.lsb-stat-tile-count.zero {
+  font-weight: 500;
+  color: var(--lsb-text-tertiary);
+}
+.lsb-stat-tile-cards {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--lsb-text-secondary);
+}
+.lsb-stat-tile-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  min-height: 18px;
+}
+.lsb-stat-tile-cloud {
+  color: var(--lsb-text-secondary);
+  white-space: nowrap;
+}
+.lsb-stat-tile-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+}
+.lsb-prob-bar-fill.is-cloud-ref {
+  opacity: 0.34;
 }
 .lsb-stat-cloud {
   display: flex;

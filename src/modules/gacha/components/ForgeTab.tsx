@@ -16,11 +16,13 @@ import {
   FORGE_TIER_ORDER,
   OFFICIAL_SSR_TITLES,
   RARITY_LABELS,
+  RARITY_ORDER,
   type ForgeSourceRarity,
   type ForgeTierPlanSummary,
   type PulledTitleCount,
 } from '../types';
-import { CloudStatsBar, ProbValueBadge } from './CloudStatsBar';
+import { CloudStatsBar } from './CloudStatsBar';
+import { TitleStatsGrid, type TitleStatGroup } from './TitleStatsGrid';
 
 export function ForgeTab() {
   const [, setTick] = useState(0);
@@ -182,10 +184,32 @@ export function ForgeTab() {
     if (b.localCount !== a.localCount) return b.localCount - a.localCount;
     return b.cloudCount - a.cloudCount;
   });
-  const maxForgeLocalPct = activeTierTitles.reduce((m, row) => {
-    if (activeTierDenom <= 0) return m;
-    return Math.max(m, (row.localCount / activeTierDenom) * 100);
-  }, 0);
+  const forgeStatGroups: TitleStatGroup[] = RARITY_ORDER.map((rarity): TitleStatGroup | null => {
+    const rows = activeTierTitles.filter((row) => row.item.rarity === rarity);
+    if (rows.length === 0) return null;
+    return {
+      rarity,
+      summaryText: `${rows.length} 项`,
+      items: rows.map(({ item, localCount, cloudCount }) => {
+        const localPct = activeTierDenom > 0 ? (localCount / activeTierDenom) * 100 : null;
+        const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
+        const cmp =
+          localPct !== null && cloudPct !== null
+            ? compareProbabilities(localPct, cloudPct)
+            : null;
+        return {
+          key: `${item.rarity}:${item.name}`,
+          rarity: item.rarity,
+          icon: item.icon,
+          name: item.name,
+          hits: localCount,
+          localPct,
+          cloudPct,
+          comparison: cmp,
+        };
+      }),
+    };
+  }).filter((g): g is TitleStatGroup => g !== null);
 
   return (
     <div class="lsb-tab-shell">
@@ -409,68 +433,7 @@ export function ForgeTab() {
             )}
           </div>
 
-          <div class="lsb-table-wrap">
-            <table class="lsb-table">
-              <thead>
-                <tr>
-                  <th>目标稀有度</th>
-                  <th>产出称号</th>
-                  <th>本地数量</th>
-                  <th>我的概率</th>
-                  <th>云端概率</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeTierTitles.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} class="lsb-muted">
-                      暂无熔炼记录
-                    </td>
-                  </tr>
-                ) : (
-                  activeTierTitles.map(({ item, localCount, cloudCount }) => {
-                    const localPct = activeTierDenom > 0 ? (localCount / activeTierDenom) * 100 : null;
-                    const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
-                    const cmp =
-                      localPct !== null && cloudPct !== null
-                        ? compareProbabilities(localPct, cloudPct)
-                        : null;
-                    const barWidth =
-                      localPct !== null && maxForgeLocalPct > 0
-                        ? Math.max(localPct > 0 ? 3 : 0, Math.min(100, (localPct / maxForgeLocalPct) * 100))
-                        : 0;
-                    return (
-                      <tr key={item.name}>
-                        <td>
-                          <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span>
-                        </td>
-                        <td>
-                          {item.icon} {item.name}
-                        </td>
-                        <td>{formatNumber(localCount)}</td>
-                        <td>
-                          <div class="lsb-prob-cell">
-                            <ProbValueBadge localPct={localPct} comparison={cmp} />
-                            {barWidth > 0 && (
-                              <div class="lsb-prob-bar-track">
-                                <div
-                                  class={`lsb-prob-bar-fill ${item.rarity}`}
-                                  style={{ width: `${barWidth.toFixed(1)}%` }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td class="lsb-muted">
-                          {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          <TitleStatsGrid groups={forgeStatGroups} emptyText="暂无熔炼记录" />
         </div>
       </div>
 

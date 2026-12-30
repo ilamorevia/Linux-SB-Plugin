@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
-import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { buildGithubUploadIssue, getUnuploadedDeltaSummary } from '../cloudStats';
 import { gachaStore } from '../context';
@@ -54,7 +53,11 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
   const deltaParts: string[] = [];
   if (deltaSummary.addedPulls > 0) deltaParts.push(`+${formatNumber(deltaSummary.addedPulls)}抽`);
   if (deltaSummary.addedForges > 0) deltaParts.push(`+${formatNumber(deltaSummary.addedForges)}熔炼`);
-  const uploadBtnLabel = deltaParts.length > 0 ? `上传增量 (${deltaParts.join('/')})` : '上传增量';
+  const updatedText = community
+    ? community.updatedAtMs
+      ? formatTime(community.updatedAtMs)
+      : community.updatedAt
+    : '';
 
   const handleSync = async () => {
     setSyncing(true);
@@ -120,57 +123,120 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      <div class="lsb-cloud-bar">
-        <div class="lsb-muted lsb-num">
+    <div class="lsb-cloud-wrap">
+      <div class="lsb-cloud-strip">
+        <div
+          class="lsb-cloud-meta lsb-num"
+          title={community ? `全服汇总样本 · 更新于 ${updatedText}` : undefined}
+        >
+          <svg
+            class="lsb-cloud-svg"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17.5 19H9a5 5 0 1 1 .9-9.9A6 6 0 0 1 21 11a4 4 0 0 1-3.5 8Z" />
+          </svg>
           {community ? (
             scope === 'pull' ? (
-              <>
-                云端样本：<strong>{formatNumber(community.pull.totalPulls)}</strong> 抽 ·{' '}
-                <strong>{community.contributorCount}</strong> 人贡献 · 更新于{' '}
-                {community.updatedAtMs ? formatTime(community.updatedAtMs) : community.updatedAt}
-              </>
+              <span>
+                云端 <strong>{formatNumber(community.pull.totalPulls)}</strong> 抽 ·{' '}
+                <strong>{community.contributorCount}</strong> 人贡献
+              </span>
             ) : (
-              <>
-                云端熔炼样本：<strong>{formatNumber(totalCloudForges)}</strong> 次 ·{' '}
-                <strong>{community.contributorCount}</strong> 人贡献 · 更新于{' '}
-                {community.updatedAtMs ? formatTime(community.updatedAtMs) : community.updatedAt}
-              </>
+              <span>
+                云端 <strong>{formatNumber(totalCloudForges)}</strong> 次熔炼 ·{' '}
+                <strong>{community.contributorCount}</strong> 人贡献
+              </span>
             )
           ) : (
             <span class="lsb-title-inline">
               <span>云端样本未同步</span>
-              <HelpTip text="点击「同步云端」拉取全服汇总概率进行对比；「上传增量」仅提交自上次确认后的新增实盘记录，不会重复统计。" />
+              <HelpTip text="点击右侧刷新拉取全服汇总概率进行对比；产生新实盘记录后可点击上传增量，不会重复统计。" />
             </span>
           )}
         </div>
-        <div class="lsb-row" style={{ gap: '6px' }}>
+
+        <div class="lsb-cloud-actions">
           <button
-            class="lsb-btn sm"
+            type="button"
+            class={`lsb-cloud-icon-btn ${syncing ? 'is-spinning' : ''}`}
             disabled={syncing}
             onClick={() => void handleSync()}
-            title="从 GitHub stats-data 分支拉取最新全服汇总概率"
+            title="同步云端全服概率"
+            aria-label="同步云端全服概率"
           >
-            {syncing ? (
-              <>
-                <Spinner /> 同步中
-              </>
-            ) : (
-              '同步云端'
-            )}
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+              <path d="M16 16h5v5" />
+            </svg>
           </button>
-          <button
-            class="lsb-btn sm primary"
-            disabled={!deltaSummary.hasDelta}
-            onClick={() => void handlePrepareAndOpen()}
-            title={
-              deltaSummary.hasDelta
-                ? '仅上传自上次确认后的新增实盘记录，不会重复统计'
-                : '当前历史记录已全部上传，暂无新增量'
-            }
-          >
-            {uploadBtnLabel}
-          </button>
+
+          {deltaSummary.hasDelta ? (
+            <button
+              type="button"
+              class="lsb-cloud-upload-pill lsb-num"
+              onClick={() => void handlePrepareAndOpen()}
+              title="仅上传自上次确认后的新增实盘记录，不会重复统计"
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 19V5" />
+                <path d="m5 12 7-7 7 7" />
+              </svg>
+              <span>{deltaParts.join(' / ')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="lsb-cloud-icon-btn"
+              disabled
+              title="当前历史记录已全部上传，暂无新增量"
+              aria-label="暂无新增量可上传"
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 19V5" />
+                <path d="m5 12 7-7 7 7" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -182,7 +248,7 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
               <span class="lsb-num">
                 +{formatNumber(pending.addedPulls)} 抽 / +{formatNumber(pending.addedForges)} 熔炼
               </span>
-              <HelpTip text="同批次自动去重；在 GitHub 提交 Issue 后约 20 秒点「同步云端」可自动锁定基线，也可手动点击锁定。" />
+              <HelpTip text="同批次自动去重；在 GitHub 提交 Issue 后约 20 秒点同步可自动锁定基线，也可手动点击锁定。" />
             </div>
           </div>
           {copyTip && <div class="lsb-muted">{copyTip}</div>}

@@ -21,6 +21,7 @@ import {
   type PullStatsRecord,
 } from '../types';
 import { CloudStatsBar, ProbValueBadge } from './CloudStatsBar';
+import { TitleStatsGrid, type TitleStatGroup } from './TitleStatsGrid';
 
 export function PullTab() {
   const [, setTick] = useState(0);
@@ -118,11 +119,50 @@ export function PullTab() {
     if (b.localCount !== a.localCount) return b.localCount - a.localCount;
     return b.cloudCount - a.cloudCount;
   });
-  const maxLocalTitlePct = sortedTitles.reduce((m, row) => {
-    if (derived.totalHits <= 0) return m;
-    const hits = calcHitsFromCards(row.item.rarity, row.localCount);
-    return Math.max(m, (hits / derived.totalHits) * 100);
-  }, 0);
+  const statGroups: TitleStatGroup[] = RARITY_ORDER.map((rarity): TitleStatGroup | null => {
+    const rows = sortedTitles.filter((row) => row.item.rarity === rarity);
+    if (rows.length === 0) return null;
+    const groupHits = derived.byRarityHits[rarity] ?? 0;
+    const groupLocalPct = derived.totalHits > 0 ? (groupHits / derived.totalHits) * 100 : null;
+    const groupCloudHits = cloudPull?.byRarityHits[rarity] ?? 0;
+    const groupCloudPct = cloudPull ? (groupCloudHits / cloudPull.totalHits) * 100 : null;
+    const summaryParts: string[] = [];
+    if (groupHits > 0) {
+      summaryParts.push(`共 ${formatHits(groupHits)} 次`);
+      if (groupLocalPct !== null) summaryParts.push(`${groupLocalPct.toFixed(2)}%`);
+    } else {
+      summaryParts.push(`${rows.length} 项`);
+    }
+    if (groupCloudPct !== null) {
+      summaryParts.push(`云端 ${groupCloudPct.toFixed(2)}%`);
+    }
+
+    return {
+      rarity,
+      summaryText: summaryParts.join(' · '),
+      items: rows.map(({ item, localCount, cloudCount }) => {
+        const hits = calcHitsFromCards(item.rarity, localCount);
+        const localPct = derived.totalHits > 0 ? (hits / derived.totalHits) * 100 : null;
+        const cloudHits = calcHitsFromCards(item.rarity, cloudCount);
+        const cloudPct = cloudPull ? (cloudHits / cloudPull.totalHits) * 100 : null;
+        const cmp =
+          localPct !== null && cloudPct !== null
+            ? compareProbabilities(localPct, cloudPct)
+            : null;
+        return {
+          key: `${item.rarity}:${item.name}`,
+          rarity: item.rarity,
+          icon: item.icon,
+          name: item.name,
+          hits,
+          cards: localCount,
+          localPct,
+          cloudPct,
+          comparison: cmp,
+        };
+      }),
+    };
+  }).filter((g): g is TitleStatGroup => g !== null);
 
   return (
     <div class="lsb-tab-shell">
@@ -332,72 +372,7 @@ export function PullTab() {
             })}
           </div>
 
-          <div class="lsb-table-wrap">
-            <table class="lsb-table">
-              <thead>
-                <tr>
-                  <th>稀有度</th>
-                  <th>称号</th>
-                  <th>出货次数</th>
-                  <th>获得张数</th>
-                  <th>我的占比</th>
-                  <th>云端概率</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sortedTitles.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} class="lsb-muted">
-                      暂无抽卡统计数据
-                    </td>
-                  </tr>
-                ) : (
-                  sortedTitles.map(({ item, localCount, cloudCount }) => {
-                    const hits = calcHitsFromCards(item.rarity, localCount);
-                    const localPct = derived.totalHits > 0 ? (hits / derived.totalHits) * 100 : null;
-                    const cloudHits = calcHitsFromCards(item.rarity, cloudCount);
-                    const cloudPct = cloudPull ? (cloudHits / cloudPull.totalHits) * 100 : null;
-                    const cmp =
-                      localPct !== null && cloudPct !== null
-                        ? compareProbabilities(localPct, cloudPct)
-                        : null;
-                    const barWidth =
-                      localPct !== null && maxLocalTitlePct > 0
-                        ? Math.max(localPct > 0 ? 3 : 0, Math.min(100, (localPct / maxLocalTitlePct) * 100))
-                        : 0;
-                    return (
-                      <tr key={`${item.rarity}:${item.name}`}>
-                        <td>
-                          <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span>
-                        </td>
-                        <td>
-                          {item.icon} {item.name}
-                        </td>
-                        <td>{formatHits(hits)}</td>
-                        <td>{formatNumber(localCount)}</td>
-                        <td>
-                          <div class="lsb-prob-cell">
-                            <ProbValueBadge localPct={localPct} comparison={cmp} />
-                            {barWidth > 0 && (
-                              <div class="lsb-prob-bar-track">
-                                <div
-                                  class={`lsb-prob-bar-fill ${item.rarity}`}
-                                  style={{ width: `${barWidth.toFixed(1)}%` }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td class="lsb-muted">
-                          {cloudPct !== null ? `${cloudPct.toFixed(2)}%` : '-'}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+          <TitleStatsGrid groups={statGroups} emptyText="暂无抽卡统计数据" />
         </div>
       </div>
 
