@@ -13,15 +13,17 @@ interface TipCoords {
   ready: boolean;
 }
 
+const INITIAL_COORDS: TipCoords = {
+  top: 0,
+  left: 0,
+  arrowLeft: 20,
+  placement: 'top',
+  ready: false,
+};
+
 export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<TipCoords>({
-    top: 0,
-    left: 0,
-    arrowLeft: 20,
-    placement: 'top',
-    ready: false,
-  });
+  const [coords, setCoords] = useState<TipCoords>(INITIAL_COORDS);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
 
@@ -30,46 +32,66 @@ export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
     const bubbleEl = bubbleRef.current;
     if (!triggerEl || !bubbleEl) return;
 
-    const containerEl = triggerEl.closest('.lsb-modal-backdrop, .lsb-panel') as HTMLElement | null;
+    const boundsEl = triggerEl.closest('.lsb-modal-backdrop, .lsb-panel') as HTMLElement | null;
     const triggerRect = triggerEl.getBoundingClientRect();
-    const containerRect = containerEl
-      ? containerEl.getBoundingClientRect()
-      : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const bubbleRect = bubbleEl.getBoundingClientRect();
+    const boundsRect = boundsEl
+      ? boundsEl.getBoundingClientRect()
+      : {
+          left: 0,
+          top: 0,
+          right: window.innerWidth,
+          bottom: window.innerHeight,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        };
 
-    const relLeft = triggerRect.left - containerRect.left;
-    const relTop = triggerRect.top - containerRect.top;
-    const relBottom = triggerRect.bottom - containerRect.top;
-    const centerX = relLeft + triggerRect.width / 2;
+    // Since bubble starts at css (top: 0, left: 0) before ready, bubbleRect.left/top
+    // is the exact viewport origin of its real CSS containing block.
+    const cbOriginLeft = bubbleRect.left;
+    const cbOriginTop = bubbleRect.top;
 
-    const bubbleW = bubbleEl.offsetWidth || 220;
-    const bubbleH = bubbleEl.offsetHeight || 48;
+    const bubbleW = bubbleEl.offsetWidth || bubbleRect.width || 220;
+    const bubbleH = bubbleEl.offsetHeight || bubbleRect.height || 48;
     const pad = 10;
     const gap = 8;
 
-    const maxLeft = Math.max(pad, containerRect.width - bubbleW - pad);
-    const left = Math.max(pad, Math.min(maxLeft, Math.round(centerX - bubbleW / 2)));
-    const arrowLeft = Math.max(12, Math.min(bubbleW - 12, Math.round(centerX - left)));
+    const triggerCenterX = triggerRect.left + triggerRect.width / 2;
+    const minLeft = boundsRect.left + pad;
+    const maxLeft = Math.max(minLeft, boundsRect.right - bubbleW - pad);
+    const targetLeft = Math.max(minLeft, Math.min(maxLeft, triggerCenterX - bubbleW / 2));
 
-    const canPlaceTop = relTop - gap - bubbleH >= pad;
+    const canPlaceTop = triggerRect.top - gap - bubbleH >= boundsRect.top + pad;
     const placement: 'top' | 'bottom' = canPlaceTop ? 'top' : 'bottom';
-    const top = canPlaceTop
-      ? Math.round(relTop - gap - bubbleH)
-      : Math.min(Math.round(containerRect.height - bubbleH - pad), Math.round(relBottom + gap));
+    const targetTop = canPlaceTop
+      ? triggerRect.top - gap - bubbleH
+      : Math.min(boundsRect.bottom - bubbleH - pad, triggerRect.bottom + gap);
 
-    setCoords({ top, left, arrowLeft, placement, ready: true });
+    const arrowLeft = Math.max(12, Math.min(bubbleW - 12, Math.round(triggerCenterX - targetLeft)));
+
+    setCoords({
+      top: Math.round(targetTop - cbOriginTop),
+      left: Math.round(targetLeft - cbOriginLeft),
+      arrowLeft,
+      placement,
+      ready: true,
+    });
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || coords.ready) return;
     reposition();
-  }, [open, text, reposition]);
+  }, [open, coords.ready, text, reposition]);
 
   const show = () => {
-    setCoords((prev) => ({ ...prev, ready: false }));
+    setCoords(INITIAL_COORDS);
     setOpen(true);
   };
 
-  const hide = () => setOpen(false);
+  const hide = () => {
+    setOpen(false);
+    setCoords(INITIAL_COORDS);
+  };
 
   return (
     <span
@@ -87,7 +109,8 @@ export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setOpen((v) => !v);
+          if (open) hide();
+          else show();
         }}
       >
         ?

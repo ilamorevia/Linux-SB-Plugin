@@ -638,7 +638,7 @@ export const SHADOW_STYLES = `
   transition: border-color var(--lsb-dur-micro) ease, box-shadow var(--lsb-dur-med) var(--lsb-ease-out);
 }
 .lsb-tab-scroll > .lsb-card {
-  animation: lsb-card-enter 240ms var(--lsb-ease-out) both;
+  animation: lsb-card-enter 240ms var(--lsb-ease-out) backwards;
 }
 .lsb-tab-scroll > .lsb-card:nth-child(2) { animation-delay: 28ms; }
 .lsb-tab-scroll > .lsb-card:nth-child(3) { animation-delay: 56ms; }
@@ -1174,7 +1174,7 @@ table.lsb-table tr.dimmed {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: lsb-follow-through 220ms var(--lsb-ease-out) 30ms both;
+  animation: lsb-follow-through 220ms var(--lsb-ease-out) 30ms backwards;
 }
 .lsb-modal-body::-webkit-scrollbar {
   width: 6px;
@@ -1193,7 +1193,7 @@ table.lsb-table tr.dimmed {
   background: var(--lsb-glass-header);
   border-top: 0.5px solid var(--lsb-separator);
   flex-shrink: 0;
-  animation: lsb-follow-through 220ms var(--lsb-ease-out) 55ms both;
+  animation: lsb-follow-through 220ms var(--lsb-ease-out) 55ms backwards;
 }
 
 /* HelpTip Floating Bubble (?) */
