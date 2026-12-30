@@ -8,6 +8,7 @@ import {
   computeAutoListingPrice,
   computeProfileChanges,
   computeProfileDelta,
+  computeRecycleSelectionFromMarket,
   createEmptyForgeStats,
   createEmptyPullStats,
   detectUndercutListings,
@@ -798,5 +799,53 @@ describe('recycle & market pricing logic', () => {
     });
     expect(reprice.shouldReprice).toBe(true);
     expect(reprice.targetPrice).toBe(109);
+  });
+
+  it('auto-selects below-threshold SSR titles and unselects high-premium ones after market scan', () => {
+    const items = [
+      { name: '氪金大佬' },
+      { name: '全站偶像' },
+      { name: '管理员之友' },
+      { name: '隐藏大佬' },
+      { name: '欧皇' },
+      { name: '富可敌国' },
+    ];
+    const mkSummary = (name: string, floorPrice: number | null, netFloorPrice: number | null) => ({
+      name,
+      icon: '',
+      rarity: 'ssr' as const,
+      floorPrice,
+      secondPrice: null,
+      netFloorPrice,
+      recycleDiff: netFloorPrice !== null ? netFloorPrice - 222 : null,
+      totalListings: floorPrice !== null ? 1 : 0,
+      totalRemaining: floorPrice !== null ? 1 : 0,
+      levels: [],
+      scannedAt: 1,
+    });
+    const summaries = {
+      'ssr:氪金大佬': mkSummary('氪金大佬', 234, 226), // +4 < 10 -> keep checked
+      'ssr:全站偶像': mkSummary('全站偶像', 220, 213), // -9 < 10 -> auto-check
+      'ssr:管理员之友': mkSummary('管理员之友', 797, 773), // +551 >= 10 -> auto-uncheck
+      'ssr:隐藏大佬': mkSummary('隐藏大佬', 240, 232), // +10 >= 10 -> stays unchecked
+      'ssr:欧皇': mkSummary('欧皇', null, null), // 无在售 -> untouched
+      'ssr:富可敌国': mkSummary('富可敌国', 100, 97), // permanently forbidden -> never checked
+    };
+
+    const res = computeRecycleSelectionFromMarket(
+      items,
+      ['氪金大佬', '管理员之友', '传说之龙'],
+      summaries,
+      222,
+      10,
+    );
+
+    expect(res.selected).toEqual(['氪金大佬', '传说之龙', '全站偶像']);
+    expect(res.autoChecked).toEqual(['全站偶像']);
+    expect(res.autoUnchecked).toEqual(['管理员之友']);
+
+    // warnDiff = 0: only <= todayPrice (diff <= 0) is checked, diff > 0 is unchecked
+    const strict = computeRecycleSelectionFromMarket(items, ['氪金大佬'], summaries, 222, 0);
+    expect(strict.selected).toEqual(['全站偶像']);
   });
 });

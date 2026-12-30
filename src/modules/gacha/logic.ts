@@ -678,6 +678,51 @@ export function isRecycleMarketBetterWarning(
   return safeDiff === 0 ? diff > 0 : diff >= safeDiff;
 }
 
+/**
+ * After scanning market prices on the Recycle tab:
+ * - Auto-selects scanned titles whose market net floor is below the warnDiff threshold
+ *   (i.e. `!isRecycleMarketBetterWarning`), so they are ready for recycling.
+ * - Auto-unselects scanned titles that reach/exceed the warnDiff threshold (better listed on market).
+ * - Leaves titles with no market listings (`netFloorPrice === null`) and unscanned titles untouched.
+ * - Permanently excludes forbidden titles (e.g. `富可敌国`).
+ */
+export function computeRecycleSelectionFromMarket(
+  items: ReadonlyArray<Pick<RecycleItem, 'name'>>,
+  currentSelected: ReadonlyArray<string>,
+  marketSummaries: Record<string, TitleMarketSummary>,
+  todayPrice: number,
+  warnDiff: number,
+): { selected: string[]; autoChecked: string[]; autoUnchecked: string[] } {
+  const next = new Set(sanitizeRecycleSelectedTitles(currentSelected));
+  const autoChecked: string[] = [];
+  const autoUnchecked: string[] = [];
+
+  for (const item of items) {
+    if (isRecycleForbiddenTitle(item.name)) {
+      next.delete(item.name);
+      continue;
+    }
+    const summary = marketSummaries[`ssr:${item.name}`] ?? marketSummaries[item.name];
+    if (!summary || summary.netFloorPrice === null || todayPrice <= 0) {
+      continue;
+    }
+    const exceedsWarn = isRecycleMarketBetterWarning(summary.netFloorPrice, todayPrice, warnDiff);
+    if (exceedsWarn) {
+      if (next.has(item.name)) autoUnchecked.push(item.name);
+      next.delete(item.name);
+    } else {
+      if (!next.has(item.name)) autoChecked.push(item.name);
+      next.add(item.name);
+    }
+  }
+
+  return {
+    selected: sanitizeRecycleSelectedTitles(Array.from(next)),
+    autoChecked,
+    autoUnchecked,
+  };
+}
+
 export function buildRecyclePlan(
   items: RecycleItem[],
   todayPrice: number,

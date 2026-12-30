@@ -8,6 +8,7 @@ import { NumberStepper } from '../../../ui/NumberStepper';
 import { gachaStore } from '../context';
 import {
   buildRecyclePlan,
+  computeRecycleSelectionFromMarket,
   getSsrKeepCount,
   isRecycleForbiddenTitle,
   isRecycleMarketBetterWarning,
@@ -93,6 +94,7 @@ export function RecycleTab() {
     if (items.length === 0) return;
     const controller = appRuntime.beginTask(`比对 ${items.length} 种 SSR 市场地板价`, items.length);
     try {
+      const scannedSummaries = { ...gachaStore.getMarketSummaries() };
       for (let i = 0; i < items.length; i++) {
         await controller.checkpoint();
         const item = items[i];
@@ -103,9 +105,29 @@ export function RecycleTab() {
           controller,
         });
         gachaStore.setMarketSummary(summary);
+        scannedSummaries[`ssr:${item.name}`] = summary;
+        scannedSummaries[item.name] = summary;
         appRuntime.setTaskProgress(i + 1, items.length);
       }
-      appRuntime.log('success', '回收', `已完成 ${items.length} 种 SSR 的市场税后比价`);
+      const latestConfig = gachaStore.getConfig();
+      const { selected, autoChecked, autoUnchecked } = computeRecycleSelectionFromMarket(
+        items,
+        latestConfig.recycleSelectedTitles,
+        scannedSummaries,
+        todayPrice,
+        latestConfig.recycleMarketWarnDiff,
+      );
+      gachaStore.updateConfig({ recycleSelectedTitles: selected });
+      setConfirmOpen(false);
+      const selectedInView = items.filter((item) => selected.includes(item.name)).length;
+      const changeNotes: string[] = [];
+      if (autoChecked.length > 0) changeNotes.push(`新增勾选 ${autoChecked.length} 种`);
+      if (autoUnchecked.length > 0) changeNotes.push(`取消高溢价 ${autoUnchecked.length} 种`);
+      appRuntime.log(
+        'success',
+        '回收',
+        `已完成 ${items.length} 种 SSR 比价，已自动勾选 ${selectedInView} 种低于差价阈值的称号${changeNotes.length > 0 ? `（${changeNotes.join('，')}）` : ''}`,
+      );
     } catch (err) {
       if (err instanceof TaskAbortedError) {
         appRuntime.log('warn', '回收', err.message);
@@ -188,7 +210,7 @@ export function RecycleTab() {
             <div class="lsb-field">
               <label class="lsb-title-inline">
                 <span>市场差价提示</span>
-                <HelpTip text="当「市场税后地板价 − 今日回收价 ≥ 设定值」时提示建议上架；设为 0 表示只要高于即提示。" />
+                <HelpTip text="「市场税后地板价 − 今日回收价 ≥ 设定值」时提示建议上架；点击「比对市场价」后自动勾选低于该差价的称号并取消勾选高于该差价的称号。" />
               </label>
               <NumberStepper
                 value={config.recycleMarketWarnDiff}
