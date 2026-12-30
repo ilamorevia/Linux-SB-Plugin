@@ -16,6 +16,7 @@ export interface TitleStatTileItem {
 
 export interface TitleStatGroup {
   rarity: Rarity;
+  title?: string;
   summaryText?: string;
   items: TitleStatTileItem[];
 }
@@ -50,7 +51,9 @@ export function TitleStatsGrid({ groups, emptyText }: TitleStatsGridProps) {
             <div class="lsb-stat-group-head">
               <div class="lsb-title-inline" style={{ gap: '6px' }}>
                 <span class={`lsb-rarity ${group.rarity}`}>{RARITY_LABELS[group.rarity]}</span>
-                <span class="lsb-stat-group-name">{RARITY_LABELS[group.rarity]} 称号</span>
+                <span class="lsb-stat-group-name">
+                  {group.title ?? `${RARITY_LABELS[group.rarity]} 称号`}
+                </span>
               </div>
               {group.summaryText && <span class="lsb-stat-group-meta lsb-num">{group.summaryText}</span>}
             </div>

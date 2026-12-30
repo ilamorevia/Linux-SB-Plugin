@@ -14,7 +14,6 @@ import {
   FORGE_RULES,
   FORGE_TIER_ORDER,
   OFFICIAL_SSR_TITLES,
-  RARITY_ORDER,
   type ForgeSourceRarity,
   type ForgeStatsRecord,
   type ForgeTierPlanSummary,
@@ -57,7 +56,6 @@ export function ForgeTab() {
   const [rebelConfirmed, setRebelConfirmed] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [statsView, setStatsView] = useState<'session' | 'history'>('session');
-  const [statsTier, setStatsTier] = useState<ForgeSourceRarity>('n');
 
   useEffect(() => {
     const u1 = gachaStore.subscribe(() => setTick((t) => t + 1));
@@ -196,79 +194,88 @@ export function ForgeTab() {
     });
   };
 
-  const activeTierStats = forgeStats.tiers[statsTier];
-  const activeTierDenom = activeTierStats.totalProduced || activeTierStats.totalForges;
   const community = gachaStore.getCommunityStats();
-  const cloudTierStats = community?.forge.tiers[statsTier] ?? null;
-  const cloudTierDenom = cloudTierStats
-    ? cloudTierStats.totalProduced || cloudTierStats.totalForges
-    : 0;
-
   const forgeIconLookup = new Map<string, string>();
   for (const t of OFFICIAL_SSR_TITLES) forgeIconLookup.set(t.name, t.icon);
   for (const c of gachaStore.getCatalog()) {
     if (c.icon) forgeIconLookup.set(c.name, c.icon);
   }
-  for (const item of Object.values(activeTierStats.byTitle)) {
-    if (item.icon) forgeIconLookup.set(item.name, item.icon);
-  }
-
-  const forgeTitleUnion = new Map<string, { item: PulledTitleCount; localCount: number; cloudCount: number }>();
-  for (const item of Object.values(activeTierStats.byTitle)) {
-    forgeTitleUnion.set(item.name, {
-      item: { ...item, icon: item.icon || forgeIconLookup.get(item.name) || '' },
-      localCount: item.count,
-      cloudCount: cloudTierStats?.byTitle[item.name]?.count ?? 0,
-    });
-  }
-  if (cloudTierStats) {
-    for (const cItem of Object.values(cloudTierStats.byTitle)) {
-      if (!forgeTitleUnion.has(cItem.name)) {
-        forgeTitleUnion.set(cItem.name, {
-          item: { ...cItem, icon: cItem.icon || forgeIconLookup.get(cItem.name) || '', count: 0 },
-          localCount: 0,
-          cloudCount: cItem.count,
-        });
-      }
+  for (const tier of FORGE_TIER_ORDER) {
+    for (const item of Object.values(forgeStats.tiers[tier].byTitle)) {
+      if (item.icon) forgeIconLookup.set(item.name, item.icon);
     }
   }
-  const activeTierTitles = Array.from(forgeTitleUnion.values()).sort((a, b) => {
-    if (b.localCount !== a.localCount) return b.localCount - a.localCount;
-    return b.cloudCount - a.cloudCount;
-  });
 
-  const tierSummaryParts = [`本地 ${formatNumber(activeTierStats.totalForges)} 次`];
-  if (cloudTierStats && cloudTierStats.totalForges > 0) {
-    tierSummaryParts.push(`云端 ${formatNumber(cloudTierStats.totalForges)} 次`);
-  }
-  const tierSummaryText = tierSummaryParts.join(' · ');
+  // Show all 3 forge tiers directly in descending rarity order (SSR -> SR -> R)
+  const forgeDisplayOrder: ForgeSourceRarity[] = ['sr', 'r', 'n'];
+  const forgeStatGroups: TitleStatGroup[] = forgeDisplayOrder
+    .map((tier): TitleStatGroup | null => {
+      const rule = FORGE_RULES[tier];
+      const tierStats = forgeStats.tiers[tier];
+      const tierDenom = tierStats.totalProduced || tierStats.totalForges;
+      const cloudTierStats = community?.forge.tiers[tier] ?? null;
+      const cloudTierDenom = cloudTierStats
+        ? cloudTierStats.totalProduced || cloudTierStats.totalForges
+        : 0;
 
-  const forgeStatGroups: TitleStatGroup[] = RARITY_ORDER.map((rarity): TitleStatGroup | null => {
-    const rows = activeTierTitles.filter((row) => row.item.rarity === rarity);
-    if (rows.length === 0) return null;
-    return {
-      rarity,
-      summaryText: tierSummaryText,
-      items: rows.map(({ item, localCount, cloudCount }) => {
-        const localPct = activeTierDenom > 0 ? (localCount / activeTierDenom) * 100 : null;
-        const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
-        const cmp =
-          localPct !== null && cloudPct !== null
-            ? compareProbabilities(localPct, cloudPct)
-            : null;
-        return {
-          key: `${item.rarity}:${item.name}`,
-          rarity: item.rarity,
-          icon: item.icon,
-          name: item.name,
-          hits: localCount,
-          localPct,
-          cloudPct,
-          comparison: cmp,
-        };
-      }),
-    };
-  }).filter((g): g is TitleStatGroup => g !== null);
+      const titleUnion = new Map<
+        string,
+        { item: PulledTitleCount; localCount: number; cloudCount: number }
+      >();
+      for (const item of Object.values(tierStats.byTitle)) {
+        titleUnion.set(item.name, {
+          item: { ...item, icon: item.icon || forgeIconLookup.get(item.name) || '' },
+          localCount: item.count,
+          cloudCount: cloudTierStats?.byTitle[item.name]?.count ?? 0,
+        });
+      }
+      if (cloudTierStats) {
+        for (const cItem of Object.values(cloudTierStats.byTitle)) {
+          if (!titleUnion.has(cItem.name)) {
+            titleUnion.set(cItem.name, {
+              item: { ...cItem, icon: cItem.icon || forgeIconLookup.get(cItem.name) || '', count: 0 },
+              localCount: 0,
+              cloudCount: cItem.count,
+            });
+          }
+        }
+      }
+      const rows = Array.from(titleUnion.values()).sort((a, b) => {
+        if (b.localCount !== a.localCount) return b.localCount - a.localCount;
+        return b.cloudCount - a.cloudCount;
+      });
+      if (rows.length === 0) return null;
+
+      const summaryParts = [`本地 ${formatNumber(tierStats.totalForges)} 次`];
+      if (cloudTierStats && cloudTierStats.totalForges > 0) {
+        summaryParts.push(`云端 ${formatNumber(cloudTierStats.totalForges)} 次`);
+      }
+
+      return {
+        rarity: rule.targetRarity,
+        title: `${rule.sourceCode} → ${rule.targetCode}`,
+        summaryText: summaryParts.join(' · '),
+        items: rows.map(({ item, localCount, cloudCount }) => {
+          const localPct = tierDenom > 0 ? (localCount / tierDenom) * 100 : null;
+          const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
+          const cmp =
+            localPct !== null && cloudPct !== null
+              ? compareProbabilities(localPct, cloudPct)
+              : null;
+          return {
+            key: `${tier}:${item.name}`,
+            rarity: item.rarity,
+            icon: item.icon,
+            name: item.name,
+            hits: localCount,
+            localPct,
+            cloudPct,
+            comparison: cmp,
+          };
+        }),
+      };
+    })
+    .filter((g): g is TitleStatGroup => g !== null);
 
   return (
     <div class="lsb-tab-shell">
@@ -482,18 +489,6 @@ export function ForgeTab() {
               </span>
             </div>
           )}
-
-          <div class="lsb-row-between">
-            <SegmentedNav
-              compact
-              value={statsTier}
-              options={FORGE_TIER_ORDER.map((tier) => ({
-                value: tier,
-                label: `${FORGE_RULES[tier].sourceCode} → ${FORGE_RULES[tier].targetCode}`,
-              }))}
-              onChange={setStatsTier}
-            />
-          </div>
 
           <TitleStatsGrid
             groups={forgeStatGroups}
