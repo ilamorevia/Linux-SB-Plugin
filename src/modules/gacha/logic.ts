@@ -1148,14 +1148,45 @@ export function findEffectiveCompetitorFloor(
     }
   }
 
-  return { rawFloor, effectiveFloor: null, sortedCompetitors };
+  // Fallback for scarce titles whose total page-1 competitor depth is below `ignoreSmallQty`:
+  // use the last (highest) available competitor tier instead of freezing repricing completely.
+  return {
+    rawFloor,
+    effectiveFloor: sortedCompetitors[sortedCompetitors.length - 1].unitPrice,
+    sortedCompetitors,
+  };
 }
 
 export interface AutoRepriceDecision {
   shouldReprice: boolean;
   targetPrice: number | null;
+  direction?: 'down' | 'up';
   inCooldown: boolean;
+  effectiveCooldownSec?: number;
   reason: string;
+}
+
+export function computeSafeBuyCapWhileListed(
+  buyMaxPrice: number,
+  myLowestPrice: number | null,
+): number {
+  const safeBuy = Math.max(0, Math.floor(buyMaxPrice || 0));
+  if (safeBuy <= 0) return 0;
+  if (myLowestPrice === null || myLowestPrice <= 0) return safeBuy;
+  const maxProfitableBuy = Math.max(0, calcMarketNetPrice(myLowestPrice) - 1);
+  return Math.min(safeBuy, maxProfitableBuy);
+}
+
+export function computeAutoRestockPrice(
+  effectiveFloor: number | null,
+  floorPrice: number,
+  repriceDelta: number,
+): number | null {
+  const safeFloor = Math.max(0, Math.floor(floorPrice || 0));
+  if (safeFloor <= 0) return null;
+  if (effectiveFloor === null) return Math.min(MARKET_MAX_PRICE, safeFloor);
+  const delta = Math.max(0, Math.floor(repriceDelta));
+  return Math.max(safeFloor, Math.min(MARKET_MAX_PRICE, effectiveFloor - delta));
 }
 
 export function evaluateAutoReprice(params: {
@@ -1163,8 +1194,11 @@ export function evaluateAutoReprice(params: {
   effectiveCompetitorFloor: number | null;
   floorPrice: number;
   repriceDelta: number;
+  repriceRaiseGap?: number;
   lastRepriceAt?: number;
   cooldownSec: number;
+  consecutiveDropCount?: number;
+  antiWarBackoff?: boolean;
   now?: number;
 }): AutoRepriceDecision {
   const {
@@ -1172,8 +1206,11 @@ export function evaluateAutoReprice(params: {
     effectiveCompetitorFloor,
     floorPrice,
     repriceDelta,
+    repriceRaiseGap = 0,
     lastRepriceAt,
     cooldownSec,
+    consecutiveDropCount = 0,
+    antiWarBackoff = false,
     now = Date.now(),
   } = params;
 
@@ -1183,9 +1220,42 @@ export function evaluateAutoReprice(params: {
   if (effectiveCompetitorFloor === null) {
     return { shouldReprice: false, targetPrice: null, inCooldown: false, reason: '无有效竞争对手挂单' };
   }
+
+  const delta = Math.max(0, Math.floor(repriceDelta));
+  const baseCooldownSec = Math.max(0, Math.floor(cooldownSec));
+
+  // Branch 1: Competitor floor is higher than or equal to our listing -> check upward bounce-back raise
   if (effectiveCompetitorFloor >= myLowestPrice) {
+    const safeRaiseGap = Math.max(0, Math.floor(repriceRaiseGap));
+    const raiseTarget = Math.max(
+      floorPrice,
+      Math.min(MARKET_MAX_PRICE, effectiveCompetitorFloor - delta),
+    );
+    if (safeRaiseGap > 0 && raiseTarget - myLowestPrice >= safeRaiseGap) {
+      const cooldownMs = baseCooldownSec * 1000;
+      if (cooldownMs > 0 && lastRepriceAt && now - lastRepriceAt < cooldownMs) {
+        const leftSec = Math.ceil((cooldownMs - (now - lastRepriceAt)) / 1000);
+        return {
+          shouldReprice: false,
+          targetPrice: null,
+          inCooldown: true,
+          effectiveCooldownSec: baseCooldownSec,
+          reason: `可提价至 ${raiseTarget}，冷却中（剩 ${leftSec}s）`,
+        };
+      }
+      return {
+        shouldReprice: true,
+        targetPrice: raiseTarget,
+        direction: 'up',
+        inCooldown: false,
+        effectiveCooldownSec: baseCooldownSec,
+        reason: `对手回涨至 ${effectiveCompetitorFloor}，回弹提价至 ${raiseTarget}`,
+      };
+    }
     return { shouldReprice: false, targetPrice: null, inCooldown: false, reason: '当前我方价格最优' };
   }
+
+  // Branch 2: Undercut by competitor -> guard floorPrice & apply optional anti-war backoff
   if (effectiveCompetitorFloor < floorPrice) {
     return {
       shouldReprice: false,
@@ -1195,18 +1265,26 @@ export function evaluateAutoReprice(params: {
     };
   }
 
-  const safeCooldownMs = Math.max(0, Math.floor(cooldownSec)) * 1000;
+  const backoffMultiplier =
+    antiWarBackoff && consecutiveDropCount >= 2
+      ? Math.min(8, 2 ** (consecutiveDropCount - 1))
+      : 1;
+  const effectiveCooldownSec = baseCooldownSec * backoffMultiplier;
+  const safeCooldownMs = effectiveCooldownSec * 1000;
   if (safeCooldownMs > 0 && lastRepriceAt && now - lastRepriceAt < safeCooldownMs) {
     const leftSec = Math.ceil((safeCooldownMs - (now - lastRepriceAt)) / 1000);
     return {
       shouldReprice: false,
       targetPrice: null,
       inCooldown: true,
-      reason: `调价冷却中（剩 ${leftSec}s）`,
+      effectiveCooldownSec,
+      reason:
+        backoffMultiplier > 1
+          ? `防内卷退避 (${backoffMultiplier}×，剩 ${leftSec}s)`
+          : `调价冷却中（剩 ${leftSec}s）`,
     };
   }
 
-  const delta = Math.max(0, Math.floor(repriceDelta));
   const targetPrice = Math.max(floorPrice, Math.min(MARKET_MAX_PRICE, effectiveCompetitorFloor - delta));
   if (targetPrice >= myLowestPrice) {
     return {
@@ -1220,7 +1298,9 @@ export function evaluateAutoReprice(params: {
   return {
     shouldReprice: true,
     targetPrice,
+    direction: 'down',
     inCooldown: false,
+    effectiveCooldownSec,
     reason: `被压价（对手有效价 ${effectiveCompetitorFloor}），调整至 ${targetPrice}`,
   };
 }

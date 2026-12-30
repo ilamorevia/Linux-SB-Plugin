@@ -4,6 +4,8 @@ import { formatNumber, randomInRange, TaskAbortedError } from '../../core/utils'
 import { gachaStore } from './context';
 import {
   calcDefaultSellQuantity,
+  computeAutoRestockPrice,
+  computeSafeBuyCapWhileListed,
   evaluateAutoReprice,
   findEffectiveCompetitorFloor,
   getSsrKeepCount,
@@ -21,9 +23,10 @@ import {
   setAutoMonitorIntentActive,
   tryAcquireMonitorLease,
 } from './monitorLease';
-import { AUTO_MONITOR_TITLES } from './types';
+import { AUTO_MONITOR_TITLES, type MarketListing } from './types';
 
 const MAX_CONSECUTIVE_ERRORS = 3;
+const DROP_STREAK_RESET_MS = 15 * 60 * 1000;
 const TAB_ID = createTabId();
 let unloadHookBound = false;
 let standbyTimer: ReturnType<typeof setInterval> | null = null;
@@ -242,14 +245,13 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
       appRuntime.setBackgroundTaskProgress(0, enabledTitles.length, `盯盘第 ${nextRound} 轮 · 同步排单`);
 
       try {
-        const mine = await gachaStore.service.fetchMarketMine(controller);
+        let mine = await gachaStore.service.fetchMarketMine(controller);
         renewMonitorLease(TAB_ID);
         gachaStore.setMarketMineData(mine.publishable, mine.myListings);
         let currentBalance = mine.balance ?? gachaStore.getBalance();
         if (currentBalance !== null) gachaStore.setBalance(currentBalance);
 
         const activeByName = groupActiveListingsByTargets(mine.myListings, AUTO_MONITOR_TITLES);
-        const todayRecyclePrice = gachaStore.getTodayRecyclePrice();
 
         for (let idx = 0; idx < enabledTitles.length; idx++) {
           await controller.checkpoint();
@@ -262,6 +264,26 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
           const liveAuto = liveConfig.autoMarket;
           const rule = liveAuto.rules[title.name];
           if (!rule?.enabled) continue;
+
+          // Evolution #4: skip enabled rules with both floorPrice=0 and buyMaxPrice=0 to save rate-limit quota
+          if (rule.floorPrice <= 0 && rule.buyMaxPrice <= 0) {
+            const existingActive = activeByName[title.name];
+            gachaStore.setAutoMonitorSnapshot({
+              name: title.name,
+              mode: 'idle',
+              myPrice:
+                existingActive && existingActive.listings.length > 0
+                  ? Math.min(...existingActive.listings.map((l) => l.unitPrice))
+                  : null,
+              myRemaining: existingActive?.totalRemaining ?? 0,
+              marketFloor: null,
+              effectiveFloor: null,
+              lastActionNote: '未设底板价或抄底价，已跳过',
+              updatedAt: Date.now(),
+            });
+            appRuntime.setBackgroundTaskProgress(idx + 1, enabledTitles.length);
+            continue;
+          }
 
           appRuntime.setBackgroundTaskProgress(
             idx,
@@ -279,43 +301,179 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
             gachaStore.setBalance(currentBalance);
           }
 
-          const summary = summarizeTitleMarket(title, pageData.listings, todayRecyclePrice);
+          const summary = summarizeTitleMarket(title, pageData.listings, null);
           gachaStore.setMarketSummary(summary);
 
-          const { rawFloor, effectiveFloor, sortedCompetitors } = findEffectiveCompetitorFloor(
-            pageData.listings,
+          let workingListings: MarketListing[] = pageData.listings.map((l) => ({ ...l }));
+          const initialFloor = findEffectiveCompetitorFloor(
+            workingListings,
             title.name,
             title.rarity,
             liveAuto.ignoreSmallQty,
           );
 
           const myActive = activeByName[title.name];
-          const monitorState = gachaStore.getAutoMonitorState();
+          const isListed = Boolean(myActive && myActive.totalRemaining > 0);
+          const myLowestPrice =
+            isListed && myActive
+              ? Math.min(...myActive.listings.map((l) => l.unitPrice))
+              : null;
 
-          if (myActive && myActive.totalRemaining > 0) {
-            // === Branch A: Own active listing exists -> Auto-Reprice channel ===
-            const myLowestPrice = Math.min(...myActive.listings.map((l) => l.unitPrice));
+          // === Step 1 (Evolution #2): Auto-Buy / Snipe (works when unlisted OR when listed with allowBuyWhileListed) ===
+          // Running snipe BEFORE reprice lets us buy out ultra-cheap listings first so we don't needlessly drop our own price.
+          let boughtQtyRound = 0;
+          let spentRound = 0;
+          let buyStoppedNote: string | null = null;
+          const canSnipe = rule.buyMaxPrice > 0 && (!isListed || liveAuto.allowBuyWhileListed);
+
+          if (canSnipe) {
+            const safeBuyMax = isListed
+              ? computeSafeBuyCapWhileListed(rule.buyMaxPrice, myLowestPrice)
+              : rule.buyMaxPrice;
+            const latestState = gachaStore.getAutoMonitorState();
+            const buyPlan = planAutoBuyOrders({
+              sortedCompetitors: initialFloor.sortedCompetitors,
+              buyMaxPrice: safeBuyMax,
+              currentBalance,
+              minBalance: liveAuto.minBalance,
+              sessionBuyBudget: liveAuto.sessionBuyBudget,
+              sessionSpentSoFar: latestState.buyTotalSpent,
+              titleMaxBuyQty: rule.maxBuyQty,
+              titleBoughtSoFar: latestState.boughtByTitle[title.name] ?? 0,
+            });
+            buyStoppedNote = buyPlan.stoppedReason;
+
+            if (buyPlan.items.length > 0) {
+              for (const order of buyPlan.items) {
+                await controller.checkpoint();
+                renewMonitorLease(TAB_ID);
+                try {
+                  const res = await gachaStore.service.buyListing(
+                    {
+                      listingId: order.listing.listingId!,
+                      quantity: order.buyQty,
+                      titleName: title.name,
+                      unitPrice: order.listing.unitPrice,
+                      returnQ: title.name,
+                      returnRarity: title.rarity,
+                      returnSort: 'price_asc',
+                      returnP: '1',
+                    },
+                    controller,
+                  );
+
+                  boughtQtyRound += order.buyQty;
+                  spentRound += order.cost;
+                  if (currentBalance !== null) {
+                    currentBalance = Math.max(0, currentBalance - order.cost);
+                    if (!res.dryRun) gachaStore.setBalance(currentBalance);
+                  }
+
+                  // Deduct bought qty from local market view so subsequent reprice sees the true post-snipe floor
+                  for (const wl of workingListings) {
+                    if (wl.listingId === order.listing.listingId) {
+                      wl.remaining = Math.max(0, wl.remaining - order.buyQty);
+                      break;
+                    }
+                  }
+
+                  const st = gachaStore.getAutoMonitorState();
+                  gachaStore.updateAutoMonitorState({
+                    buyOrderCount: st.buyOrderCount + 1,
+                    buyTotalQty: st.buyTotalQty + order.buyQty,
+                    buyTotalSpent: st.buyTotalSpent + order.cost,
+                    boughtByTitle: {
+                      ...st.boughtByTitle,
+                      [title.name]: (st.boughtByTitle[title.name] ?? 0) + order.buyQty,
+                    },
+                  });
+
+                  gachaStore.pushAutoMonitorEvent(
+                    res.dryRun ? 'dryrun' : 'success',
+                    `[${isListed ? '双向抄底' : '抄底'}] ${res.dryRun ? '[模拟] ' : ''}买入 ${title.icon}${title.name} ×${order.buyQty} @ ${order.listing.unitPrice}（-${formatNumber(order.cost)} 积分）`,
+                  );
+                } catch (buyErr) {
+                  if (
+                    buyErr instanceof TaskAbortedError ||
+                    (buyErr instanceof SiteRequestError && (buyErr.status === 429 || buyErr.status === 401))
+                  ) {
+                    throw buyErr;
+                  }
+                  const errText = buyErr instanceof Error ? buyErr.message : String(buyErr);
+                  gachaStore.pushAutoMonitorEvent(
+                    'warn',
+                    `[抄底跳过] ${title.name} #${order.listing.listingId} @ ${order.listing.unitPrice} 买入失败（可能已被抢购）：${errText}`,
+                  );
+                }
+              }
+
+              // Refresh bag inventory after real snipe so restock/merge sees the newly acquired copies
+              if (!isDryRun && boughtQtyRound > 0) {
+                mine = await gachaStore.service.fetchMarketMine(controller);
+                renewMonitorLease(TAB_ID);
+                gachaStore.setMarketMineData(mine.publishable, mine.myListings);
+              }
+            }
+          }
+
+          // Recompute competitor floor after any snipes
+          const postFloor =
+            boughtQtyRound > 0
+              ? findEffectiveCompetitorFloor(
+                  workingListings,
+                  title.name,
+                  title.rarity,
+                  liveAuto.ignoreSmallQty,
+                )
+              : initialFloor;
+
+          const monitorState = gachaStore.getAutoMonitorState();
+          const bagItem = mine.publishable.find(
+            (p) => p.rarity === title.rarity && p.name === title.name,
+          );
+          const bagSellableBefore = bagItem?.sellable ?? 0;
+          const keep = getSsrKeepCount(liveConfig.ssrKeepCounts, title.name, 0);
+          const bagSurplus = calcDefaultSellQuantity(bagSellableBefore, keep);
+
+          // === Step 2: Listed -> Bidirectional Reprice (+ optional bag merge) ===
+          if (isListed && myActive && myLowestPrice !== null) {
+            const now = Date.now();
+            const prevDrop = monitorState.consecutiveDrops[title.name];
+            const activeDropCount =
+              prevDrop && now - prevDrop.lastDropAt <= DROP_STREAK_RESET_MS ? prevDrop.count : 0;
+
             const decision = evaluateAutoReprice({
               myLowestPrice,
-              effectiveCompetitorFloor: effectiveFloor,
+              effectiveCompetitorFloor: postFloor.effectiveFloor,
               floorPrice: rule.floorPrice,
               repriceDelta: liveAuto.repriceDelta,
+              repriceRaiseGap: liveAuto.repriceRaiseGap,
               lastRepriceAt: monitorState.lastRepriceAt[title.name],
               cooldownSec: liveAuto.repriceCooldownSec,
+              consecutiveDropCount: activeDropCount,
+              antiWarBackoff: liveAuto.antiWarBackoff,
+              now,
             });
 
-            if (decision.shouldReprice && decision.targetPrice !== null) {
-              const targetPrice = decision.targetPrice;
-              const bagItem = mine.publishable.find(
-                (p) => p.rarity === title.rarity && p.name === title.name,
-              );
-              const bagSellableBefore = bagItem?.sellable ?? 0;
-              const keep =
-                title.rarity === 'ssr' ? getSsrKeepCount(liveConfig.ssrKeepCounts, title.name, 0) : 0;
-              const extraBagQty =
-                liveAuto.mergeBagOnReprice && title.rarity === 'ssr'
-                  ? calcDefaultSellQuantity(bagSellableBefore, keep)
-                  : 0;
+            // Evolution #5b: if not repricing but user enabled both autoListBagOnIdle & mergeBagOnReprice and bag has surplus
+            const lastRep = monitorState.lastRepriceAt[title.name];
+            const baseCooldownReady =
+              !lastRep || now - lastRep >= Math.max(0, liveAuto.repriceCooldownSec) * 1000;
+            const shouldMergeOnly =
+              !decision.shouldReprice &&
+              !decision.inCooldown &&
+              rule.floorPrice > 0 &&
+              liveAuto.autoListBagOnIdle &&
+              liveAuto.mergeBagOnReprice &&
+              bagSurplus > 0 &&
+              baseCooldownReady;
+
+            if ((decision.shouldReprice && decision.targetPrice !== null) || shouldMergeOnly) {
+              const targetPrice =
+                decision.shouldReprice && decision.targetPrice !== null
+                  ? decision.targetPrice
+                  : myLowestPrice;
+              const extraBagQty = liveAuto.mergeBagOnReprice ? bagSurplus : 0;
               const desiredQty = myActive.totalRemaining + extraBagQty;
 
               for (const listing of myActive.listings) {
@@ -336,6 +494,7 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
               if (!isDryRun) {
                 const afterCancel = await gachaStore.service.fetchMarketMine(controller);
                 renewMonitorLease(TAB_ID);
+                mine = afterCancel;
                 gachaStore.setMarketMineData(afterCancel.publishable, afterCancel.myListings);
                 const freshItem = afterCancel.publishable.find(
                   (p) => p.rarity === title.rarity && p.name === title.name,
@@ -350,8 +509,8 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
                     mode: 'reprice',
                     myPrice: null,
                     myRemaining: 0,
-                    marketFloor: rawFloor,
-                    effectiveFloor,
+                    marketFloor: postFloor.rawFloor,
+                    effectiveFloor: postFloor.effectiveFloor,
                     lastActionNote: '撤回后无库存，已跳过重挂',
                     updatedAt: Date.now(),
                   });
@@ -380,6 +539,101 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
               }
 
               const latestState = gachaStore.getAutoMonitorState();
+              const nextDrops = { ...latestState.consecutiveDrops };
+              if (decision.shouldReprice && decision.direction === 'down') {
+                nextDrops[title.name] = { count: activeDropCount + 1, lastDropAt: Date.now() };
+              } else if (decision.shouldReprice && decision.direction === 'up') {
+                delete nextDrops[title.name];
+              }
+
+              gachaStore.updateAutoMonitorState({
+                repriceCount: latestState.repriceCount + 1,
+                lastRepriceAt: {
+                  ...latestState.lastRepriceAt,
+                  [title.name]: Date.now(),
+                },
+                consecutiveDrops: nextDrops,
+              });
+
+              const actionTag = shouldMergeOnly
+                ? '补货合并'
+                : decision.direction === 'up'
+                  ? '回弹提价'
+                  : '压价调价';
+              const note = shouldMergeOnly
+                ? `${isDryRun ? '[模拟] ' : ''}补货合并 +${extraBagQty} @ ${targetPrice}（共 ×${finalQty}）`
+                : `${isDryRun ? '[模拟] ' : ''}${decision.direction === 'up' ? '提价' : '调价'} ${myLowestPrice} → ${targetPrice}（×${finalQty}）`;
+              gachaStore.pushAutoMonitorEvent(
+                isDryRun ? 'dryrun' : 'success',
+                `[${actionTag}] ${title.icon}${title.name}：对手有效价 ${postFloor.effectiveFloor ?? '-'}，${note}`,
+              );
+              gachaStore.setAutoMonitorSnapshot({
+                name: title.name,
+                mode: boughtQtyRound > 0 ? 'dual' : shouldMergeOnly ? 'restock' : 'reprice',
+                myPrice: targetPrice,
+                myRemaining: finalQty,
+                marketFloor: postFloor.rawFloor,
+                effectiveFloor: postFloor.effectiveFloor,
+                lastActionNote:
+                  boughtQtyRound > 0
+                    ? `抄底 ×${boughtQtyRound} · ${note}`
+                    : note,
+                updatedAt: Date.now(),
+              });
+            } else {
+              const baseNote =
+                boughtQtyRound > 0
+                  ? `${isDryRun ? '[模拟] ' : ''}双向抄底 ×${boughtQtyRound}（${formatNumber(spentRound)} 积分）· ${decision.reason}`
+                  : decision.reason;
+              gachaStore.setAutoMonitorSnapshot({
+                name: title.name,
+                mode: decision.inCooldown
+                  ? 'cooldown'
+                  : boughtQtyRound > 0
+                    ? 'dual'
+                    : 'reprice',
+                myPrice: myLowestPrice,
+                myRemaining: myActive.totalRemaining,
+                marketFloor: postFloor.rawFloor,
+                effectiveFloor: postFloor.effectiveFloor,
+                lastActionNote: baseNote,
+                updatedAt: Date.now(),
+              });
+            }
+          } else {
+            // === Step 3 (Evolution #5a): Unlisted -> Auto-Restock newly acquired / surplus bag inventory ===
+            const now = Date.now();
+            const lastRep = monitorState.lastRepriceAt[title.name];
+            const restockCooldownReady =
+              !lastRep || now - lastRep >= Math.max(0, liveAuto.repriceCooldownSec) * 1000;
+            const effectiveRestockQty = isDryRun ? bagSurplus + boughtQtyRound : bagSurplus;
+            const restockPrice =
+              liveAuto.autoListBagOnIdle && rule.floorPrice > 0 && effectiveRestockQty > 0
+                ? computeAutoRestockPrice(
+                    postFloor.effectiveFloor,
+                    rule.floorPrice,
+                    liveAuto.repriceDelta,
+                  )
+                : null;
+
+            if (restockPrice !== null && restockCooldownReady && (bagItem?.titleId || isDryRun)) {
+              const chunks = splitPublishQuantity(effectiveRestockQty);
+              for (const qty of chunks) {
+                await controller.checkpoint();
+                renewMonitorLease(TAB_ID);
+                await gachaStore.service.publishListing(
+                  {
+                    titleId: bagItem?.titleId ?? 0,
+                    titleName: title.name,
+                    quantity: qty,
+                    unitPrice: restockPrice,
+                    durationHours: liveConfig.marketDurationHours,
+                    protectedUrKeys: liveConfig.urProtectedInstances,
+                  },
+                  controller,
+                );
+              }
+              const latestState = gachaStore.getAutoMonitorState();
               gachaStore.updateAutoMonitorState({
                 repriceCount: latestState.repriceCount + 1,
                 lastRepriceAt: {
@@ -387,133 +641,52 @@ export async function startAutoMarketMonitor(options?: { resume?: boolean }): Pr
                   [title.name]: Date.now(),
                 },
               });
-
-              const note = `${isDryRun ? '[模拟] ' : ''}调价 ${myLowestPrice} → ${targetPrice}（×${finalQty}）`;
+              const restockNote = `${isDryRun ? '[模拟] ' : ''}自动补货上架 ×${effectiveRestockQty} @ ${restockPrice}`;
               gachaStore.pushAutoMonitorEvent(
                 isDryRun ? 'dryrun' : 'success',
-                `[调价] ${title.icon}${title.name}：对手有效价 ${effectiveFloor}，${note}`,
+                `[自动上架] ${title.icon}${title.name}：${restockNote}`,
               );
               gachaStore.setAutoMonitorSnapshot({
                 name: title.name,
-                mode: 'reprice',
-                myPrice: targetPrice,
-                myRemaining: finalQty,
-                marketFloor: rawFloor,
-                effectiveFloor,
-                lastActionNote: note,
+                mode: boughtQtyRound > 0 ? 'dual' : 'restock',
+                myPrice: restockPrice,
+                myRemaining: effectiveRestockQty,
+                marketFloor: postFloor.rawFloor,
+                effectiveFloor: postFloor.effectiveFloor,
+                lastActionNote:
+                  boughtQtyRound > 0
+                    ? `抄底 ×${boughtQtyRound} · ${restockNote}`
+                    : restockNote,
                 updatedAt: Date.now(),
               });
-            } else {
-              gachaStore.setAutoMonitorSnapshot({
-                name: title.name,
-                mode: decision.inCooldown ? 'cooldown' : 'reprice',
-                myPrice: myLowestPrice,
-                myRemaining: myActive.totalRemaining,
-                marketFloor: rawFloor,
-                effectiveFloor,
-                lastActionNote: decision.reason,
-                updatedAt: Date.now(),
-              });
-            }
-          } else {
-            // === Branch B: Not listed -> Auto-Buy (snipe) channel ===
-            const latestState = gachaStore.getAutoMonitorState();
-            const buyPlan = planAutoBuyOrders({
-              sortedCompetitors,
-              buyMaxPrice: rule.buyMaxPrice,
-              currentBalance,
-              minBalance: liveAuto.minBalance,
-              sessionBuyBudget: liveAuto.sessionBuyBudget,
-              sessionSpentSoFar: latestState.buyTotalSpent,
-              titleMaxBuyQty: rule.maxBuyQty,
-              titleBoughtSoFar: latestState.boughtByTitle[title.name] ?? 0,
-            });
-
-            if (buyPlan.items.length > 0) {
-              let boughtQtyRound = 0;
-              let spentRound = 0;
-
-              for (const order of buyPlan.items) {
-                await controller.checkpoint();
-                renewMonitorLease(TAB_ID);
-                try {
-                  const res = await gachaStore.service.buyListing(
-                    {
-                      listingId: order.listing.listingId!,
-                      quantity: order.buyQty,
-                      titleName: title.name,
-                      unitPrice: order.listing.unitPrice,
-                      returnQ: title.name,
-                      returnRarity: title.rarity,
-                      returnSort: 'price_asc',
-                      returnP: '1',
-                    },
-                    controller,
-                  );
-
-                  boughtQtyRound += order.buyQty;
-                  spentRound += order.cost;
-                  if (currentBalance !== null) {
-                    currentBalance = Math.max(0, currentBalance - order.cost);
-                    if (!res.dryRun) gachaStore.setBalance(currentBalance);
-                  }
-
-                  const st = gachaStore.getAutoMonitorState();
-                  gachaStore.updateAutoMonitorState({
-                    buyOrderCount: st.buyOrderCount + 1,
-                    buyTotalQty: st.buyTotalQty + order.buyQty,
-                    buyTotalSpent: st.buyTotalSpent + order.cost,
-                    boughtByTitle: {
-                      ...st.boughtByTitle,
-                      [title.name]: (st.boughtByTitle[title.name] ?? 0) + order.buyQty,
-                    },
-                  });
-
-                  gachaStore.pushAutoMonitorEvent(
-                    res.dryRun ? 'dryrun' : 'success',
-                    `[抄底] ${res.dryRun ? '[模拟] ' : ''}买入 ${title.icon}${title.name} ×${order.buyQty} @ ${order.listing.unitPrice}（-${formatNumber(order.cost)} 积分）`,
-                  );
-                } catch (buyErr) {
-                  if (
-                    buyErr instanceof TaskAbortedError ||
-                    (buyErr instanceof SiteRequestError && (buyErr.status === 429 || buyErr.status === 401))
-                  ) {
-                    throw buyErr;
-                  }
-                  const errText = buyErr instanceof Error ? buyErr.message : String(buyErr);
-                  gachaStore.pushAutoMonitorEvent(
-                    'warn',
-                    `[抄底跳过] ${title.name} #${order.listing.listingId} @ ${order.listing.unitPrice} 买入失败（可能已被抢购）：${errText}`,
-                  );
-                }
-              }
-
+            } else if (boughtQtyRound > 0) {
               gachaStore.setAutoMonitorSnapshot({
                 name: title.name,
                 mode: 'buy',
                 myPrice: null,
                 myRemaining: 0,
-                marketFloor: rawFloor,
-                effectiveFloor,
-                lastActionNote:
-                  boughtQtyRound > 0
-                    ? `${isDryRun ? '[模拟] ' : ''}已抄底 ×${boughtQtyRound}（${formatNumber(spentRound)} 积分）`
-                    : '抄底单已被他人抢购',
+                marketFloor: postFloor.rawFloor,
+                effectiveFloor: postFloor.effectiveFloor,
+                lastActionNote: `${isDryRun ? '[模拟] ' : ''}已抄底 ×${boughtQtyRound}（${formatNumber(spentRound)} 积分）`,
                 updatedAt: Date.now(),
               });
             } else {
               const note =
-                buyPlan.stoppedReason ||
-                (rawFloor !== null
-                  ? `市场地板 ${rawFloor} > 抄底价 ${rule.buyMaxPrice}`
-                  : '市场暂无他人挂单');
+                buyStoppedNote ||
+                (rule.buyMaxPrice > 0
+                  ? postFloor.rawFloor !== null
+                    ? `市场地板 ${postFloor.rawFloor} > 抄底价 ${rule.buyMaxPrice}`
+                    : '市场暂无他人挂单'
+                  : liveAuto.autoListBagOnIdle && rule.floorPrice > 0
+                    ? '背包无可售增量，待补货'
+                    : '未在售且未设抄底价');
               gachaStore.setAutoMonitorSnapshot({
                 name: title.name,
                 mode: 'buy',
                 myPrice: null,
                 myRemaining: 0,
-                marketFloor: rawFloor,
-                effectiveFloor,
+                marketFloor: postFloor.rawFloor,
+                effectiveFloor: postFloor.effectiveFloor,
                 lastActionNote: note,
                 updatedAt: Date.now(),
               });

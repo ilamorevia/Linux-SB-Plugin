@@ -6,9 +6,11 @@ import {
   calcDefaultSellQuantity,
   calcMarketNetPrice,
   computeAutoListingPrice,
+  computeAutoRestockPrice,
   computeProfileChanges,
   computeProfileDelta,
   computeRecycleSelectionFromMarket,
+  computeSafeBuyCapWhileListed,
   createEmptyForgeStats,
   createEmptyPullStats,
   detectUndercutListings,
@@ -889,5 +891,69 @@ describe('recycle & market pricing logic', () => {
     expect(computeAutoListingPrice(summary, 'keep_active', 1, 2299)).toBe(2299);
     expect(computeAutoListingPrice(summary, 'keep_active', 1, null)).toBe(2299);
     expect(computeAutoListingPrice(summary, 'keep_active', 5, null)).toBe(2295);
+  });
+
+  it('supports bidirectional raise, anti-war backoff, scarce small-qty fallback, safe dual-channel buy cap, and restock price', () => {
+    // 1. Upward bounce-back raise when competitor jumps above us by >= raiseGap
+    const raise = evaluateAutoReprice({
+      myLowestPrice: 825,
+      effectiveCompetitorFloor: 985,
+      floorPrice: 800,
+      repriceDelta: 1,
+      repriceRaiseGap: 10,
+      cooldownSec: 60,
+      now: 200_000,
+    });
+    expect(raise.shouldReprice).toBe(true);
+    expect(raise.direction).toBe('up');
+    expect(raise.targetPrice).toBe(984);
+
+    // Small upward gap (< raiseGap) stays optimal without churning
+    const noRaise = evaluateAutoReprice({
+      myLowestPrice: 980,
+      effectiveCompetitorFloor: 985,
+      floorPrice: 800,
+      repriceDelta: 1,
+      repriceRaiseGap: 10,
+      cooldownSec: 60,
+      now: 200_000,
+    });
+    expect(noRaise.shouldReprice).toBe(false);
+
+    // 2. Anti-war exponential backoff: 3 consecutive drops -> 4x cooldown (240s)
+    const backedOff = evaluateAutoReprice({
+      myLowestPrice: 900,
+      effectiveCompetitorFloor: 890,
+      floorPrice: 800,
+      repriceDelta: 1,
+      lastRepriceAt: 100_000,
+      cooldownSec: 60,
+      consecutiveDropCount: 3,
+      antiWarBackoff: true,
+      now: 250_000, // 150s elapsed < 240s
+    });
+    expect(backedOff.shouldReprice).toBe(false);
+    expect(backedOff.inCooldown).toBe(true);
+    expect(backedOff.effectiveCooldownSec).toBe(240);
+
+    // 3. Scarce title fallback when total competitor qty < ignoreSmallQty
+    const scarce: MarketListing[] = [
+      { listingId: '301', name: '富可敌国', icon: '💰', rarity: 'ssr', unitPrice: 2200, remaining: 1, timeLeft: '1d', isOwn: false },
+      { listingId: '302', name: '富可敌国', icon: '💰', rarity: 'ssr', unitPrice: 2300, remaining: 2, timeLeft: '1d', isOwn: false },
+    ];
+    const scarceFloor = findEffectiveCompetitorFloor(scarce, '富可敌国', 'ssr', 10);
+    expect(scarceFloor.rawFloor).toBe(2200);
+    expect(scarceFloor.effectiveFloor).toBe(2300);
+
+    // 4. Safe dual-channel buy cap strictly below own net sale proceeds (2299 * 0.97 = 2230 -> max buy 2229)
+    expect(computeSafeBuyCapWhileListed(2250, 2299)).toBe(2229);
+    expect(computeSafeBuyCapWhileListed(2000, 2299)).toBe(2000);
+    expect(computeSafeBuyCapWhileListed(2250, null)).toBe(2250);
+
+    // 5. Restock listing price respects floorPrice and delta
+    expect(computeAutoRestockPrice(2300, 2200, 1)).toBe(2299);
+    expect(computeAutoRestockPrice(2100, 2200, 1)).toBe(2200);
+    expect(computeAutoRestockPrice(null, 2200, 1)).toBe(2200);
+    expect(computeAutoRestockPrice(2300, 0, 1)).toBeNull();
   });
 });

@@ -35,6 +35,7 @@ export function savePersistedMonitorSession(state: AutoMonitorRuntimeState): voi
     buyTotalSpent: state.buyTotalSpent,
     boughtByTitle: state.boughtByTitle,
     lastRepriceAt: state.lastRepriceAt,
+    consecutiveDrops: state.consecutiveDrops,
     snapshots: state.snapshots,
     events: state.events.slice(0, 50),
     lastRoundAt: state.lastRoundAt,

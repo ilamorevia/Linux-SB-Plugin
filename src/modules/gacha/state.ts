@@ -20,9 +20,13 @@ export const DEFAULT_AUTO_MARKET_SETTINGS: AutoMarketSettings = {
   intervalMinSec: 15,
   intervalMaxSec: 30,
   repriceDelta: 1,
+  repriceRaiseGap: 10,
   ignoreSmallQty: 0,
   repriceCooldownSec: 60,
   mergeBagOnReprice: false,
+  allowBuyWhileListed: true,
+  antiWarBackoff: true,
+  autoListBagOnIdle: false,
   minBalance: 0,
   sessionBuyBudget: 0,
   rules: {},
@@ -86,6 +90,8 @@ export function loadGachaConfig(): GachaConfig {
       intervalMinSec: saved.autoMarket?.intervalMinSec ?? DEFAULT_AUTO_MARKET_SETTINGS.intervalMinSec,
       intervalMaxSec: saved.autoMarket?.intervalMaxSec ?? DEFAULT_AUTO_MARKET_SETTINGS.intervalMaxSec,
       repriceDelta: saved.autoMarket?.repriceDelta ?? DEFAULT_AUTO_MARKET_SETTINGS.repriceDelta,
+      repriceRaiseGap:
+        saved.autoMarket?.repriceRaiseGap ?? DEFAULT_AUTO_MARKET_SETTINGS.repriceRaiseGap,
       ignoreSmallQty: saved.autoMarket?.ignoreSmallQty ?? DEFAULT_AUTO_MARKET_SETTINGS.ignoreSmallQty,
       repriceCooldownSec:
         saved.autoMarket?.repriceCooldownSec ?? DEFAULT_AUTO_MARKET_SETTINGS.repriceCooldownSec,
@@ -93,6 +99,18 @@ export function loadGachaConfig(): GachaConfig {
         typeof saved.autoMarket?.mergeBagOnReprice === 'boolean'
           ? saved.autoMarket.mergeBagOnReprice
           : DEFAULT_AUTO_MARKET_SETTINGS.mergeBagOnReprice,
+      allowBuyWhileListed:
+        typeof saved.autoMarket?.allowBuyWhileListed === 'boolean'
+          ? saved.autoMarket.allowBuyWhileListed
+          : DEFAULT_AUTO_MARKET_SETTINGS.allowBuyWhileListed,
+      antiWarBackoff:
+        typeof saved.autoMarket?.antiWarBackoff === 'boolean'
+          ? saved.autoMarket.antiWarBackoff
+          : DEFAULT_AUTO_MARKET_SETTINGS.antiWarBackoff,
+      autoListBagOnIdle:
+        typeof saved.autoMarket?.autoListBagOnIdle === 'boolean'
+          ? saved.autoMarket.autoListBagOnIdle
+          : DEFAULT_AUTO_MARKET_SETTINGS.autoListBagOnIdle,
       minBalance: saved.autoMarket?.minBalance ?? DEFAULT_AUTO_MARKET_SETTINGS.minBalance,
       sessionBuyBudget:
         saved.autoMarket?.sessionBuyBudget ?? DEFAULT_AUTO_MARKET_SETTINGS.sessionBuyBudget,

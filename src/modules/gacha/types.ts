@@ -416,9 +416,17 @@ export interface AutoMarketSettings {
   intervalMinSec: number;
   intervalMaxSec: number;
   repriceDelta: number;
+  /** Minimum upward price gain required before raising an already-optimal listing (0 = disabled) */
+  repriceRaiseGap: number;
   ignoreSmallQty: number;
   repriceCooldownSec: number;
   mergeBagOnReprice: boolean;
+  /** Allow sniping below-cost listings even while the same title is currently listed for sale */
+  allowBuyWhileListed: boolean;
+  /** Exponentially back off cooldown when consecutively dropping price against rival bots */
+  antiWarBackoff: boolean;
+  /** Automatically list surplus bag inventory (after keep counts) when floorPrice > 0 */
+  autoListBagOnIdle: boolean;
   minBalance: number;
   sessionBuyBudget: number;
   rules: Record<string, AutoMarketTitleRule>;
@@ -433,7 +441,7 @@ export interface AutoMonitorEvent {
 
 export interface AutoMonitorTitleSnapshot {
   name: string;
-  mode: 'idle' | 'reprice' | 'buy' | 'cooldown';
+  mode: 'idle' | 'reprice' | 'buy' | 'dual' | 'restock' | 'cooldown';
   myPrice: number | null;
   myRemaining: number;
   marketFloor: number | null;
@@ -452,6 +460,7 @@ export interface AutoMonitorRuntimeState {
   buyTotalSpent: number;
   boughtByTitle: Record<string, number>;
   lastRepriceAt: Record<string, number>;
+  consecutiveDrops: Record<string, { count: number; lastDropAt: number }>;
   snapshots: Record<string, AutoMonitorTitleSnapshot>;
   events: AutoMonitorEvent[];
   lastRoundAt: number | null;

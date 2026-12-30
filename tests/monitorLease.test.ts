@@ -167,6 +167,7 @@ describe('Dual-channel cross-page tasks, auto-monitor leases, and route matching
       buyTotalSpent: 900,
       boughtByTitle: { 欧皇: 3 },
       lastRepriceAt: { 传说之龙: 123456 },
+      consecutiveDrops: {},
       snapshots: {},
       events,
       lastRoundAt: 999999,

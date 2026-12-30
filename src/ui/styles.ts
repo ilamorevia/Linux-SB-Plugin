@@ -860,6 +860,32 @@ input[type="number"]::-webkit-inner-spin-button {
   justify-content: space-between;
   width: 100%;
 }
+.lsb-switch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 4px;
+}
+.lsb-panel.size-compact .lsb-switch-grid {
+  grid-template-columns: 1fr;
+}
+.lsb-switch-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: var(--lsb-fill);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--lsb-dur-micro) ease;
+}
+.lsb-switch-tile:hover {
+  background: var(--lsb-fill-hover);
+}
 .lsb-preset-group {
   display: inline-flex;
   align-items: center;
