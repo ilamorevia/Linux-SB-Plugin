@@ -39,6 +39,7 @@ import {
   RARITY_LABELS,
   type MarketPricingStrategy,
   type MyListing,
+  type MyListingWithCheck,
   type PublishableTitle,
   type Rarity,
   type TitleBadgeInfo,
@@ -166,6 +167,10 @@ export function MarketTab() {
   const [orderQuery, setOrderQuery] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingCancelListing, setPendingCancelListing] = useState<MyListing | null>(null);
+  const [pendingReprice, setPendingReprice] = useState<{
+    listing: MyListingWithCheck;
+    targetPrice: number;
+  } | null>(null);
 
   const [customQuery, setCustomQuery] = useState('');
   const [scanRarity, setScanRarity] = useState<Rarity>('ssr');
@@ -683,6 +688,90 @@ export function MarketTab() {
   const handleCancelListing = (listing: MyListing) => {
     if (!listing.isActive) return;
     setPendingCancelListing(listing);
+  };
+
+  const handleOpenReprice = (listing: MyListingWithCheck) => {
+    if (!listing.isActive || listing.marketFloorPrice === null) return;
+    const safeDelta = Math.max(0, Math.floor(config.marketPriceDelta || 1));
+    const targetPrice = Math.max(
+      1,
+      Math.min(MARKET_MAX_PRICE, listing.marketFloorPrice - safeDelta),
+    );
+    setPendingReprice({ listing, targetPrice });
+  };
+
+  const executeRepriceListing = async () => {
+    const job = pendingReprice;
+    if (!job || !job.listing.isActive) return;
+    const { listing, targetPrice } = job;
+    setPendingReprice(null);
+    const controller = appRuntime.beginTask(`压价重挂：${listing.name}`, 2);
+    try {
+      appRuntime.setTaskProgress(0, 2, `撤回旧排单：${listing.name}`);
+      const cancelRes = await gachaStore.service.cancelListing(
+        {
+          listingId: listing.listingId,
+          returnPage: listing.returnPage,
+          titleName: listing.name,
+        },
+        controller,
+      );
+      appRuntime.log(
+        cancelRes.dryRun ? 'dryrun' : 'info',
+        '交易',
+        `已撤回「${listing.name}」原价 ${listing.unitPrice}：${cancelRes.message || cancelRes.tip || '已提交'}`,
+      );
+
+      let resolvedTitleId =
+        publishable.find((p) => p.name === listing.name && p.rarity === listing.rarity)?.titleId ?? 0;
+      if (!settings.dryRun) {
+        const freshMine = await gachaStore.service.fetchMarketMine(controller);
+        gachaStore.setMarketMineData(freshMine.publishable, freshMine.myListings);
+        resolvedTitleId =
+          freshMine.publishable.find((p) => p.name === listing.name && p.rarity === listing.rarity)
+            ?.titleId ?? resolvedTitleId;
+      }
+
+      if (!resolvedTitleId && !settings.dryRun) {
+        throw new Error(`撤回后未找到「${listing.name}」的可上架入口，请刷新交易后重试`);
+      }
+
+      appRuntime.setTaskProgress(1, 2, `重新上架：${listing.name} ×${listing.remaining} @ ${targetPrice}`);
+      const chunks = splitPublishQuantity(listing.remaining);
+      for (const chunkQty of chunks) {
+        await controller.checkpoint();
+        const pubRes = await gachaStore.service.publishListing(
+          {
+            titleId: resolvedTitleId,
+            titleName: listing.name,
+            quantity: chunkQty,
+            unitPrice: targetPrice,
+            durationHours: config.marketDurationHours,
+            protectedUrKeys: config.urProtectedInstances,
+          },
+          controller,
+        );
+        appRuntime.log(
+          pubRes.dryRun ? 'dryrun' : 'success',
+          '交易',
+          `压价重挂「${listing.name}」×${chunkQty} @ ${targetPrice}：${pubRes.message || pubRes.tip || '成功'}`,
+        );
+      }
+
+      if (!settings.dryRun) {
+        const afterMine = await gachaStore.service.fetchMarketMine(controller);
+        gachaStore.setMarketMineData(afterMine.publishable, afterMine.myListings);
+      }
+      appRuntime.setTaskProgress(2, 2);
+    } catch (err) {
+      if (err instanceof TaskAbortedError) {
+        appRuntime.log('warn', '交易', err.message);
+      } else {
+        appRuntime.log('error', '交易', err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      appRuntime.endTask(controller);
+    }
   };
 
   const executeCancelListing = async () => {
@@ -1373,30 +1462,21 @@ export function MarketTab() {
               <div class="lsb-stat-box">
                 <div class="lsb-stat-label">在售笔数</div>
                 <div class="lsb-stat-val">{formatNumber(activeListings.length)}</div>
+                <div class="lsb-muted lsb-num">{formatNumber(activeByTitle.length)} 种称号</div>
               </div>
               <div class="lsb-stat-box">
                 <div class="lsb-stat-label">在售剩余数量</div>
                 <div class="lsb-stat-val">{formatNumber(totalActiveRemaining)}</div>
-                <div class="lsb-muted">
+                <div class="lsb-muted lsb-num">
                   已售 {formatNumber(totalActiveSold)} / 共 {formatNumber(totalActiveTotal)}
                 </div>
               </div>
               <div class="lsb-stat-box">
                 <div class="lsb-stat-label">剩余税后估值</div>
                 <div class="lsb-stat-val">{formatNumber(totalActiveNetValue)}</div>
+                <div class="lsb-muted">已扣 3% 交易税</div>
               </div>
             </div>
-
-            {activeByTitle.length > 0 && (
-              <div class="lsb-chips">
-                {activeByTitle.map((t) => (
-                  <span class="lsb-pill neutral lsb-num" key={`${t.rarity}:${t.name}`}>
-                    {t.icon} {t.name} ×{t.remaining}
-                    {t.orders > 1 ? ` (${t.orders}笔)` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
 
             <div class="lsb-table-wrap">
               <table class="lsb-table">
@@ -1419,64 +1499,91 @@ export function MarketTab() {
                       </td>
                     </tr>
                   ) : (
-                    visibleListingsChecked.map((l) => (
-                      <tr key={`${l.orderCode}:${l.listingId}:${l.status}`} class={l.isActive ? '' : 'dimmed'}>
-                        <td>
-                          <div>
-                            <span class={`lsb-rarity ${l.rarity}`}>{RARITY_LABELS[l.rarity]}</span> {l.icon} {l.name}
-                            {l.serial ? ` #${l.serial}` : ''}
-                          </div>
-                          <div class="lsb-muted">{l.orderCode}</div>
-                        </td>
-                        <td class="col-center">
-                          <strong>{formatNumber(l.unitPrice)}</strong>
-                        </td>
-                        <td class="col-center">
-                          {l.isActive ? (
+                    visibleListingsChecked.map((l) => {
+                      const canQuickReprice =
+                        l.isActive &&
+                        l.undercut &&
+                        l.marketFloorPrice !== null &&
+                        isMarketPublishableTitle(l);
+                      return (
+                        <tr key={`${l.orderCode}:${l.listingId}:${l.status}`} class={l.isActive ? '' : 'dimmed'}>
+                          <td>
+                            <div style={{ whiteSpace: 'nowrap' }}>
+                              <span class={`lsb-rarity ${l.rarity}`}>{RARITY_LABELS[l.rarity]}</span> {l.icon} {l.name}
+                              {l.serial ? ` #${l.serial}` : ''}
+                            </div>
+                            <div class="lsb-muted lsb-num">{l.orderCode}</div>
+                          </td>
+                          <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
                             <div>
-                              <strong>剩 {formatNumber(l.remaining)}</strong>
-                              <div class="lsb-muted">
-                                已售 {l.sold} / {l.total}
+                              <strong>{formatNumber(l.unitPrice)}</strong>
+                            </div>
+                            <div class="lsb-muted lsb-num">
+                              税后 {formatNumber(calcMarketNetPrice(l.unitPrice))}
+                            </div>
+                          </td>
+                          <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                            {l.isActive ? (
+                              <div>
+                                <strong>剩 {formatNumber(l.remaining)}</strong>
+                                <div class="lsb-muted lsb-num">
+                                  已售 {l.sold} / {l.total}
+                                </div>
                               </div>
-                            </div>
-                          ) : (
-                            <div class="lsb-muted">
-                              {l.sold} / {l.total}
-                            </div>
-                          )}
-                        </td>
-                        <td class="col-center">
-                          {!l.isActive ? (
-                            <span class="lsb-pill neutral">{l.status || '已结束'}</span>
-                          ) : l.marketFloorPrice !== null ? (
-                            l.undercut ? (
-                              <span class="lsb-pill danger">
-                                被压价 -{formatNumber(l.undercutDiff ?? 0)}（地板 {formatNumber(l.marketFloorPrice)}）
+                            ) : (
+                              <div class="lsb-muted lsb-num">
+                                {l.sold} / {l.total}
+                              </div>
+                            )}
+                          </td>
+                          <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                            {!l.isActive ? (
+                              <span class="lsb-pill neutral">{l.status || '已结束'}</span>
+                            ) : l.marketFloorPrice !== null ? (
+                              <div class="lsb-cell-stack">
+                                {l.undercut ? (
+                                  <span class="lsb-pill danger lsb-num">
+                                    被压 -{formatNumber(l.undercutDiff ?? 0)}
+                                  </span>
+                                ) : (
+                                  <span class="lsb-pill live">最优</span>
+                                )}
+                                <div class="lsb-muted lsb-num">
+                                  对手 {formatNumber(l.marketFloorPrice)}
+                                </div>
+                              </div>
+                            ) : (
+                              <span class="lsb-pill info">在售</span>
+                            )}
+                          </td>
+                          <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                            {l.isActive ? (
+                              <span class="lsb-row" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                                {canQuickReprice && (
+                                  <button
+                                    class="lsb-btn sm primary"
+                                    disabled={taskState.running}
+                                    title="按当前定价差值撤回旧单并重挂压价"
+                                    onClick={() => handleOpenReprice(l)}
+                                  >
+                                    压价
+                                  </button>
+                                )}
+                                <button
+                                  class="lsb-btn sm danger-soft"
+                                  disabled={taskState.running}
+                                  onClick={() => handleCancelListing(l)}
+                                >
+                                  撤回
+                                </button>
                               </span>
                             ) : (
-                              <span class="lsb-pill live">
-                                最优（地板 {formatNumber(l.marketFloorPrice)}）
-                              </span>
-                            )
-                          ) : (
-                            <span class="lsb-pill info">在售</span>
-                          )}
-                        </td>
-                        <td class="col-center">
-                          {l.isActive ? (
-                            <button
-                              class="lsb-btn sm danger-soft"
-                              disabled={taskState.running}
-                              onClick={() => handleCancelListing(l)}
-                            >
-                              撤回
-                            </button>
-                          ) : (
-                            <span class="lsb-muted">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                              <span class="lsb-muted">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1723,6 +1830,60 @@ export function MarketTab() {
             </strong>
             」（单价 <strong>{formatNumber(pendingCancelListing.unitPrice)}</strong>，剩余{' '}
             <strong>{formatNumber(pendingCancelListing.remaining)}</strong> 个）吗？
+          </div>
+        )}
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={pendingReprice !== null}
+        title="确认撤回并压价重挂"
+        badge={settings.dryRun ? <span class="lsb-pill dry">模拟模式</span> : undefined}
+        onClose={() => setPendingReprice(null)}
+        footer={
+          <>
+            <button class="lsb-btn" onClick={() => setPendingReprice(null)}>
+              取消
+            </button>
+            <button class="lsb-btn primary" onClick={() => void executeRepriceListing()}>
+              {settings.dryRun ? '确认模拟压价' : '确认压价重挂'}
+            </button>
+          </>
+        }
+      >
+        {pendingReprice && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div>
+              将先撤回排单{' '}
+              <strong>
+                {pendingReprice.listing.orderCode || `#${pendingReprice.listing.listingId}`}
+              </strong>
+              「
+              <strong>
+                {pendingReprice.listing.icon} {pendingReprice.listing.name}
+              </strong>
+              」（剩余 <strong>{formatNumber(pendingReprice.listing.remaining)}</strong> 个，原价{' '}
+              <strong>{formatNumber(pendingReprice.listing.unitPrice)}</strong>，对手地板{' '}
+              <strong>{formatNumber(pendingReprice.listing.marketFloorPrice ?? 0)}</strong>），再按新单价重新上架：
+            </div>
+            <div class="lsb-row">
+              <div class="lsb-field">
+                <label>新单价</label>
+                <NumberStepper
+                  value={pendingReprice.targetPrice}
+                  min={1}
+                  max={MARKET_MAX_PRICE}
+                  step={1}
+                  unit="积分"
+                  width="148px"
+                  onChange={(val) =>
+                    setPendingReprice((prev) => (prev ? { ...prev, targetPrice: val } : null))
+                  }
+                />
+              </div>
+              <span class="lsb-muted lsb-num">
+                税后 {formatNumber(calcMarketNetPrice(pendingReprice.targetPrice))} / 个
+              </span>
+            </div>
           </div>
         )}
       </ConfirmModal>

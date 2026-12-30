@@ -1480,6 +1480,7 @@ table.lsb-table tr.dimmed:hover {
   text-align: center;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 3px;
   border: 0.5px solid transparent;
   transition:
