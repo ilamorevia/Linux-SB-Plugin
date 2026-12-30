@@ -1598,30 +1598,42 @@ export function MarketTab() {
               </tr>
             </thead>
             <tbody>
-              {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => (
-                <tr key={item.name}>
-                  <td>
-                    <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon} {item.name}
-                    {willRelist && (
-                      <div class="lsb-pill info" style={{ marginTop: '3px', whiteSpace: 'normal' }}>
-                        先撤回 {item.activeListings.length} 笔 ({item.activeRemaining} 个) + 本次 {draft.quantity} 个
+              {selectedPublishItems.map(({ item, draft, netTotal, warnings, willRelist, effectiveQty }) => {
+                const durationLabel =
+                  MARKET_DURATION_OPTIONS.find((o) => o.hours === draft.durationHours)?.label.replace(/\s+/g, '') ??
+                  `${draft.durationHours}h`;
+                return (
+                  <tr key={item.name}>
+                    <td>
+                      <div class="lsb-cell-stack" style={{ alignItems: 'flex-start' }}>
+                        <div style={{ whiteSpace: 'nowrap' }}>
+                          <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span> {item.icon}{' '}
+                          {item.name}
+                        </div>
+                        {willRelist && (
+                          <span class="lsb-pill info">
+                            撤回 {item.activeListings.length} 笔 ({item.activeRemaining}个) + 本次 {draft.quantity}个
+                          </span>
+                        )}
+                        {warnings.map((w, i) => (
+                          <span key={i} class="lsb-pill warn" style={{ whiteSpace: 'normal' }}>
+                            {w.message}
+                          </span>
+                        ))}
                       </div>
-                    )}
-                    {warnings.map((w, i) => (
-                      <div key={i} class="lsb-pill warn" style={{ marginTop: '2px', whiteSpace: 'normal' }}>
-                        {w.message}
-                      </div>
-                    ))}
-                  </td>
-                  <td class="col-center">
-                    <strong>{formatNumber(effectiveQty)}</strong>
-                  </td>
-                  <td class="col-center">
-                    {formatNumber(draft.unitPrice ?? 0)} / {draft.durationHours}h
-                  </td>
-                  <td class="col-center">{formatNumber(netTotal)}</td>
-                </tr>
-              ))}
+                    </td>
+                    <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                      <strong>{formatNumber(effectiveQty)}</strong>
+                    </td>
+                    <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                      {formatNumber(draft.unitPrice ?? 0)} / {durationLabel}
+                    </td>
+                    <td class="col-center" style={{ whiteSpace: 'nowrap' }}>
+                      {formatNumber(netTotal)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -1350,6 +1350,7 @@ table.lsb-table th {
   font-weight: 600;
   font-size: 11.5px;
   color: var(--lsb-text-secondary);
+  white-space: nowrap;
 }
 table.lsb-table tbody tr {
   transition: background var(--lsb-dur-micro) ease, opacity var(--lsb-dur-med) ease;
