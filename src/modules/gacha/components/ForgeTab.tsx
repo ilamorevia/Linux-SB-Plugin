@@ -5,7 +5,6 @@ import { ConfirmModal } from '../../../ui/ConfirmModal';
 import { ExportMenuButton } from '../../../ui/ExportMenuButton';
 import { Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
-import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
@@ -15,14 +14,41 @@ import {
   FORGE_RULES,
   FORGE_TIER_ORDER,
   OFFICIAL_SSR_TITLES,
-  RARITY_LABELS,
   RARITY_ORDER,
   type ForgeSourceRarity,
+  type ForgeStatsRecord,
   type ForgeTierPlanSummary,
   type PulledTitleCount,
 } from '../types';
 import { CloudStatsBar } from './CloudStatsBar';
 import { TitleStatsGrid, type TitleStatGroup } from './TitleStatsGrid';
+
+interface AggregatedConsumeItem {
+  titleId: number;
+  icon: string;
+  name: string;
+  qty: number;
+}
+
+function aggregatePlanConsumes(plan: ForgeTierPlanSummary): AggregatedConsumeItem[] {
+  const map = new Map<number, AggregatedConsumeItem>();
+  for (const batch of plan.batches) {
+    for (const a of batch.allocations) {
+      const existing = map.get(a.titleId);
+      if (existing) {
+        existing.qty += a.qty;
+      } else {
+        map.set(a.titleId, {
+          titleId: a.titleId,
+          icon: a.icon,
+          name: a.name,
+          qty: a.qty,
+        });
+      }
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.qty - a.qty);
+}
 
 export function ForgeTab() {
   const [, setTick] = useState(0);
@@ -30,6 +56,7 @@ export function ForgeTab() {
   const [previewPlans, setPreviewPlans] = useState<ForgeTierPlanSummary[] | null>(null);
   const [rebelConfirmed, setRebelConfirmed] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [statsView, setStatsView] = useState<'session' | 'history'>('session');
   const [statsTier, setStatsTier] = useState<ForgeSourceRarity>('n');
 
   useEffect(() => {
@@ -45,8 +72,12 @@ export function ForgeTab() {
   const settings = appRuntime.getSettings();
   const taskState = appRuntime.getTaskState();
   const heldByOther = isGlobalTaskHeldByOtherTab();
+  const forgeLoaded = gachaStore.isForgeLoaded();
+  const forgeMaterials = gachaStore.getForgeMaterials();
+  const forgeSourceValues = gachaStore.getForgeSourceValues();
   const lastResult = gachaStore.getLastForgeResult();
-  const forgeStats = gachaStore.getForgeStats();
+  const forgeStats: ForgeStatsRecord =
+    statsView === 'session' ? gachaStore.getSessionForgeStats() : gachaStore.getForgeStats();
 
   const refreshForge = async () => {
     setLoading(true);
@@ -73,6 +104,30 @@ export function ForgeTab() {
     }
   }, []);
 
+  const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
+
+  // Live per-tier consumption preview based on cached /gacha_forge inventory & global keep/protect settings
+  const livePlansByTier = new Map<ForgeSourceRarity, ForgeTierPlanSummary>();
+  if (forgeLoaded) {
+    for (const tier of FORGE_TIER_ORDER) {
+      livePlansByTier.set(
+        tier,
+        buildForgeTierPlan(
+          forgeMaterials,
+          tier,
+          config.forgeExcludedTitles,
+          0,
+          forgeSourceValues[tier],
+          config.ssrKeepCounts,
+        ),
+      );
+    }
+  }
+  const selectedLivePlans = selectedTiers
+    .map((tier) => livePlansByTier.get(tier))
+    .filter((p): p is ForgeTierPlanSummary => Boolean(p));
+  const totalLiveForges = selectedLivePlans.reduce((sum, p) => sum + p.totalForges, 0);
+
   const toggleTier = (tier: ForgeSourceRarity) => {
     const current = new Set(config.forgeTiers);
     if (current.has(tier)) current.delete(tier);
@@ -89,14 +144,13 @@ export function ForgeTab() {
     try {
       const fresh = await gachaStore.service.fetchForgeCenter();
       gachaStore.setForgeData(fresh.items, fresh.sourceRarityValues);
-      const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
       const excludedTitles = overrideExcludedTitles ?? config.forgeExcludedTitles;
       const plans = selectedTiers.map((tier) =>
         buildForgeTierPlan(
           fresh.items,
           tier,
           excludedTitles,
-          config.forgeKeepCount,
+          0,
           fresh.sourceRarityValues[tier],
           config.ssrKeepCounts,
         ),
@@ -121,14 +175,13 @@ export function ForgeTab() {
 
   const rebelRisk = previewPlans
     ? inspectRebelForgeRisk(previewPlans, {
-        selectedTiers: FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t)),
+        selectedTiers,
         forgeChain: config.forgeChain,
         excludedTitles: config.forgeExcludedTitles,
       })
     : { hasRisk: false, directQty: 0, chainRisk: false };
 
   const executeForge = () => {
-    const selectedTiers = FORGE_TIER_ORDER.filter((t) => config.forgeTiers.includes(t));
     if (selectedTiers.length === 0) return;
     if (rebelRisk.hasRisk && !rebelConfirmed) return;
 
@@ -139,11 +192,10 @@ export function ForgeTab() {
       tiers: selectedTiers,
       forgeChain: config.forgeChain,
       excludedTitles: config.forgeExcludedTitles,
-      keepCount: config.forgeKeepCount,
+      keepCount: 0,
     });
   };
 
-  const activeTierRule = FORGE_RULES[statsTier];
   const activeTierStats = forgeStats.tiers[statsTier];
   const activeTierDenom = activeTierStats.totalProduced || activeTierStats.totalForges;
   const community = gachaStore.getCommunityStats();
@@ -184,12 +236,19 @@ export function ForgeTab() {
     if (b.localCount !== a.localCount) return b.localCount - a.localCount;
     return b.cloudCount - a.cloudCount;
   });
+
+  const tierSummaryParts = [`本地 ${formatNumber(activeTierStats.totalForges)} 次`];
+  if (cloudTierStats && cloudTierStats.totalForges > 0) {
+    tierSummaryParts.push(`云端 ${formatNumber(cloudTierStats.totalForges)} 次`);
+  }
+  const tierSummaryText = tierSummaryParts.join(' · ');
+
   const forgeStatGroups: TitleStatGroup[] = RARITY_ORDER.map((rarity): TitleStatGroup | null => {
     const rows = activeTierTitles.filter((row) => row.item.rarity === rarity);
     if (rows.length === 0) return null;
     return {
       rarity,
-      summaryText: `${rows.length} 项`,
+      summaryText: tierSummaryText,
       items: rows.map(({ item, localCount, cloudCount }) => {
         const localPct = activeTierDenom > 0 ? (localCount / activeTierDenom) * 100 : null;
         const cloudPct = cloudTierDenom > 0 ? (cloudCount / cloudTierDenom) * 100 : null;
@@ -218,7 +277,7 @@ export function ForgeTab() {
           <div class="lsb-card-title">
             <span class="lsb-title-inline">
               <span>熔炼档位与策略</span>
-              <HelpTip text="熔炼保护称号在「设置 → 我的称号」配置，单称号保留数在「设置 → 保留设置」配置。" />
+              <HelpTip text="保护称号在「设置 → 我的称号」配置，单称号保留数在「设置 → 保留设置」配置；已佩戴称号自动保留 1 个，站内锁自动排除。" />
             </span>
             <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshForge}>
               {loading ? (
@@ -233,169 +292,167 @@ export function ForgeTab() {
 
           {lastError && <div class="lsb-alert danger">熔炼异常：{lastError}</div>}
 
-          <div class="lsb-chips">
-            {FORGE_TIER_ORDER.map((tier) => {
-              const rule = FORGE_RULES[tier];
-              const active = config.forgeTiers.includes(tier);
-              return (
-                <label class={`lsb-chip ${active ? 'selected' : ''}`} key={tier}>
-                  <input
-                    type="checkbox"
-                    checked={active}
-                    disabled={taskState.running}
-                    onChange={() => toggleTier(tier)}
-                  />
-                  {rule.sourceCode} × {rule.cost} → {rule.targetCode}
-                </label>
-              );
-            })}
+          <div class="lsb-row-between">
+            <div class="lsb-chips">
+              {FORGE_TIER_ORDER.map((tier) => {
+                const rule = FORGE_RULES[tier];
+                const active = config.forgeTiers.includes(tier);
+                const livePlan = livePlansByTier.get(tier);
+                return (
+                  <label class={`lsb-chip ${active ? 'selected' : ''}`} key={tier}>
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      disabled={taskState.running}
+                      onChange={() => toggleTier(tier)}
+                    />
+                    <span>
+                      {rule.sourceCode}×{rule.cost}→{rule.targetCode}
+                    </span>
+                    {livePlan && (
+                      <span class={`lsb-chip-count lsb-num ${livePlan.totalForges > 0 ? '' : 'zero'}`}>
+                        {livePlan.totalForges > 0 ? `×${formatNumber(livePlan.totalForges)}` : '0'}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+
+            <label class="lsb-switch-row" style={{ gap: '8px' }}>
+              <span class="lsb-title-inline" style={{ fontWeight: 500, fontSize: '12.5px' }}>
+                <span>逐级链式熔炼</span>
+                <HelpTip text="低档完成后自动刷新库存，将新产出继续熔炼至下一档。" />
+              </span>
+              <span class="lsb-switch blue">
+                <input
+                  type="checkbox"
+                  checked={config.forgeChain}
+                  disabled={taskState.running}
+                  onChange={(e) => {
+                    gachaStore.updateConfig({ forgeChain: (e.target as HTMLInputElement).checked });
+                    setPreviewPlans(null);
+                  }}
+                />
+                <span class="lsb-switch-track" />
+              </span>
+            </label>
           </div>
 
-          <label class="lsb-switch-row">
-            <span class="lsb-title-inline" style={{ fontWeight: 500 }}>
-              <span>逐级链式熔炼</span>
-              <HelpTip text="低档完成后自动刷新库存，将新产出继续熔炼至下一档。" />
-            </span>
-            <span class="lsb-switch blue">
-              <input
-                type="checkbox"
-                checked={config.forgeChain}
-                disabled={taskState.running}
-                onChange={(e) => {
-                  gachaStore.updateConfig({ forgeChain: (e.target as HTMLInputElement).checked });
-                  setPreviewPlans(null);
-                }}
-              />
-              <span class="lsb-switch-track" />
-            </span>
-          </label>
-
-          <div class="lsb-row-between">
-            <div class="lsb-field">
-              <label class="lsb-title-inline">
-                <span>其余称号保底保留数</span>
-                <HelpTip text="已佩戴称号自动保留 1 个，站内已锁定称号自动排除。" />
-              </label>
-              <NumberStepper
-                value={config.forgeKeepCount}
-                min={0}
-                max={9999}
-                step={1}
-                unit="个"
-                width="118px"
-                disabled={taskState.running}
-                onChange={(val) => {
-                  gachaStore.updateConfig({ forgeKeepCount: val });
-                  setPreviewPlans(null);
-                }}
-              />
-            </div>
+          <div class="lsb-forge-plan-box">
+            {!forgeLoaded ? (
+              <div class="lsb-muted">
+                {loading ? '正在加载可熔炼称号库存...' : '点击「刷新库存」查看本次将熔炼的称号'}
+              </div>
+            ) : selectedLivePlans.length === 0 ? (
+              <div class="lsb-muted">请至少选择一个熔炼档位</div>
+            ) : (
+              <div class="lsb-forge-plan-list">
+                {selectedLivePlans.map((plan) => {
+                  const consumes = aggregatePlanConsumes(plan);
+                  return (
+                    <div class="lsb-forge-plan-tier" key={plan.sourceRarity}>
+                      <div class="lsb-forge-plan-head">
+                        <span class="lsb-title-inline" style={{ gap: '6px' }}>
+                          <span class={`lsb-rarity ${plan.sourceRarity}`}>
+                            {plan.rule.sourceCode}→{plan.rule.targetCode}
+                          </span>
+                          <span class="lsb-muted lsb-num">
+                            {plan.totalForges > 0
+                              ? `可合 ${formatNumber(plan.totalForges)} 次 · 消耗 ${formatNumber(plan.totalConsumed)} 个`
+                              : `可用 ${formatNumber(plan.totalUsable)} 个，不足 ${plan.rule.cost} 个`}
+                          </span>
+                        </span>
+                        {plan.skippedExcluded.length > 0 && (
+                          <span
+                            class="lsb-muted"
+                            style={{ fontSize: '11px' }}
+                            title={`已排除保护称号：${plan.skippedExcluded.join('、')}`}
+                          >
+                            已护 {plan.skippedExcluded.length} 项
+                          </span>
+                        )}
+                      </div>
+                      {consumes.length > 0 && (
+                        <div class="lsb-forge-pill-list">
+                          {consumes.map((c) => {
+                            const isRebel = c.name === '反贼';
+                            return (
+                              <span
+                                class={`lsb-forge-pill lsb-num ${isRebel ? 'is-warn' : ''}`}
+                                key={c.titleId}
+                                title={
+                                  isRebel
+                                    ? '高价值称号「反贼」当前未受保护，将在本次熔炼中消耗'
+                                    : undefined
+                                }
+                              >
+                                {c.icon && <span>{c.icon}</span>}
+                                <span>{c.name}</span>
+                                <span class="lsb-forge-pill-qty">×{formatNumber(c.qty)}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
-        {lastResult && (
-          <div class="lsb-card">
-            <div class="lsb-card-title">
-              <span>
-                本次熔炼结果
-                <span class="lsb-muted" style={{ marginLeft: '8px', fontWeight: 400 }}>
-                  {formatTime(lastResult.executedAt)}
-                </span>
-              </span>
-              <div class="lsb-row">
-                {lastResult.dryRun ? (
-                  <span class="lsb-pill dry">模拟执行</span>
-                ) : (
-                  <span class="lsb-pill live lsb-num">合成 {formatNumber(lastResult.totalForges)} 次</span>
-                )}
-                <button class="lsb-btn sm ghost" onClick={() => gachaStore.setLastForgeResult(null)}>
-                  清除
-                </button>
-              </div>
-            </div>
-
-            {lastResult.tiers.length === 0 ? (
-              <div class="lsb-muted">本次无可熔炼材料（合成 0 次）。</div>
-            ) : (
-              <div class="lsb-chips">
-                {lastResult.tiers.map((t, idx) => (
-                  <span class="lsb-pill info lsb-num" key={idx}>
-                    {t.sourceCode}→{t.targetCode} ×{formatNumber(t.forgeCount)}（耗 {formatNumber(t.consumed)}）
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {lastResult.tiers.some((t) => t.messages.length > 0) && (
-              <div class="lsb-muted">{lastResult.tiers.flatMap((t) => t.messages).join('；')}</div>
-            )}
-
-            {!lastResult.dryRun && lastResult.gainedTitles.length > 0 && (
-              <div class="lsb-table-wrap">
-                <table class="lsb-table">
-                  <thead>
-                    <tr>
-                      <th>稀有度</th>
-                      <th>净产出称号</th>
-                      <th>新增数量</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lastResult.gainedTitles.map((item) => (
-                      <tr key={`${item.rarity}:${item.name}`}>
-                        <td>
-                          <span class={`lsb-rarity ${item.rarity}`}>{RARITY_LABELS[item.rarity]}</span>
-                        </td>
-                        <td>
-                          {item.icon} {item.name}
-                        </td>
-                        <td>
-                          <strong style={{ color: 'var(--lsb-success)' }}>+{formatNumber(item.count)}</strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {!lastResult.dryRun && lastResult.consumedTitles.length > 0 && (
-              <div class="lsb-muted">
-                净消耗材料：
-                {lastResult.consumedTitles.map((c) => `${c.icon}${c.name} -${c.count}`).join('，')}
-              </div>
-            )}
-          </div>
-        )}
-
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>熔炼历史概率统计</span>
+            <span>熔炼统计</span>
             <div class="lsb-row">
+              <SegmentedNav
+                compact
+                value={statsView}
+                options={[
+                  { value: 'session', label: '本次任务' },
+                  { value: 'history', label: '历史累计' },
+                ]}
+                onChange={setStatsView}
+              />
               <ExportMenuButton
                 onExportJson={() => {
                   downloadTextFile(
-                    `linux-sb-forge-stats-${new Date().toISOString().slice(0, 10)}.json`,
+                    `linux-sb-forge-stats-${statsView}.json`,
                     JSON.stringify(forgeStats, null, 2),
                     'application/json;charset=utf-8',
                   );
-                  appRuntime.log('success', '熔炼', '已导出熔炼历史概率统计 JSON');
+                  appRuntime.log(
+                    'success',
+                    '熔炼',
+                    `已导出${statsView === 'session' ? '本次任务' : '历史累计'}熔炼统计 JSON`,
+                  );
                 }}
                 onExportCsv={() => {
                   downloadTextFile(
-                    `linux-sb-forge-stats-${new Date().toISOString().slice(0, 10)}.csv`,
+                    `linux-sb-forge-stats-${statsView}.csv`,
                     exportForgeStatsToCsv(forgeStats),
                     'text/csv;charset=utf-8',
                   );
-                  appRuntime.log('success', '熔炼', '已导出熔炼历史概率统计 CSV');
+                  appRuntime.log(
+                    'success',
+                    '熔炼',
+                    `已导出${statsView === 'session' ? '本次任务' : '历史累计'}熔炼统计 CSV`,
+                  );
                 }}
               />
               <button
                 class="lsb-btn sm danger-soft"
                 onClick={() => {
-                  if (window.confirm('确定清除本地保存的所有熔炼历史概率统计吗？')) {
+                  if (statsView === 'session') {
+                    if (window.confirm('确定清除本次任务的熔炼统计吗？')) {
+                      gachaStore.resetSessionForgeStats();
+                      appRuntime.log('info', '熔炼', '已清除本次任务熔炼统计');
+                    }
+                  } else if (window.confirm('确定清除本地保存的历史熔炼统计吗？')) {
                     gachaStore.resetForgeStats();
-                    appRuntime.log('info', '熔炼', '已清除本地熔炼历史统计');
+                    appRuntime.log('info', '熔炼', '已清除本地历史熔炼统计');
                   }
                 }}
               >
@@ -406,34 +463,42 @@ export function ForgeTab() {
 
           <CloudStatsBar scope="forge" />
 
-          <SegmentedNav
-            compact
-            value={statsTier}
-            options={FORGE_TIER_ORDER.map((tier) => {
-              const rule = FORGE_RULES[tier];
-              const count = forgeStats.tiers[tier].totalForges;
-              const cloudCnt = community?.forge.tiers[tier]?.totalForges ?? 0;
-              return {
-                value: tier,
-                label: `${rule.sourceCode}×${rule.cost}→${rule.targetCode} (${formatNumber(count)}${cloudCnt > 0 ? ` / 云${formatNumber(cloudCnt)}` : ''})`,
-              };
-            })}
-            onChange={setStatsTier}
-          />
+          {statsView === 'session' && lastResult && (
+            <div class="lsb-forge-session-bar">
+              <div class="lsb-row" style={{ gap: '6px' }}>
+                {lastResult.dryRun ? (
+                  <span class="lsb-pill dry">模拟执行</span>
+                ) : (
+                  <span class="lsb-pill live lsb-num">合成 {formatNumber(lastResult.totalForges)} 次</span>
+                )}
+                {lastResult.tiers.map((t, idx) => (
+                  <span class="lsb-pill neutral lsb-num" key={idx}>
+                    {t.sourceCode}→{t.targetCode} ×{formatNumber(t.forgeCount)}
+                  </span>
+                ))}
+              </div>
+              <span class="lsb-muted lsb-num" style={{ fontSize: '11px' }}>
+                {formatTime(lastResult.executedAt)}
+              </span>
+            </div>
+          )}
 
-          <div class="lsb-muted lsb-num">
-            {activeTierRule.sourceCode} × {activeTierRule.cost} → {activeTierRule.targetCode}：本地累计{' '}
-            <strong>{formatNumber(activeTierStats.totalForges)}</strong> 次（产出{' '}
-            <strong>{formatNumber(activeTierStats.totalProduced)}</strong>）
-            {cloudTierStats && cloudTierStats.totalForges > 0 && (
-              <>
-                {' '}
-                · 云端累计 <strong>{formatNumber(cloudTierStats.totalForges)}</strong> 次
-              </>
-            )}
+          <div class="lsb-row-between">
+            <SegmentedNav
+              compact
+              value={statsTier}
+              options={FORGE_TIER_ORDER.map((tier) => ({
+                value: tier,
+                label: `${FORGE_RULES[tier].sourceCode} → ${FORGE_RULES[tier].targetCode}`,
+              }))}
+              onChange={setStatsTier}
+            />
           </div>
 
-          <TitleStatsGrid groups={forgeStatGroups} emptyText="暂无熔炼记录" />
+          <TitleStatsGrid
+            groups={forgeStatGroups}
+            emptyText={statsView === 'session' ? '本次任务暂无熔炼记录' : '暂无历史熔炼记录'}
+          />
         </div>
       </div>
 
@@ -510,39 +575,53 @@ export function ForgeTab() {
             已开启逐级链式熔炼：以下为当前库存的初始计划，执行时每档完成后会自动重新拉取最新库存。
           </div>
         )}
-        {previewPlans?.map((plan) => (
-          <div class="lsb-card" key={plan.sourceRarity}>
-            <div class="lsb-row-between">
-              <strong>
-                {plan.rule.sourceCode} → {plan.rule.targetCode}
-              </strong>
-              <span class="lsb-num">
-                合成 <strong>{formatNumber(plan.totalForges)}</strong> 次 · 消耗 {formatNumber(plan.totalConsumed)}{' '}
-                个（{plan.batches.length} 批）
-              </span>
-            </div>
-            {plan.skippedExcluded.length > 0 && (
-              <div class="lsb-muted">已排除：{plan.skippedExcluded.join('、')}</div>
-            )}
-            {plan.batches.length > 0 ? (
-              <div class="lsb-muted">
-                扣除明细：
-                {plan.batches
-                  .flatMap((b) => b.allocations)
-                  .map((a) => `${a.icon}${a.name} ×${a.qty}`)
-                  .join('，')}
+        {previewPlans?.map((plan) => {
+          const consumes = aggregatePlanConsumes(plan);
+          return (
+            <div class="lsb-card" key={plan.sourceRarity}>
+              <div class="lsb-row-between">
+                <strong>
+                  {plan.rule.sourceCode} → {plan.rule.targetCode}
+                </strong>
+                <span class="lsb-num">
+                  合成 <strong>{formatNumber(plan.totalForges)}</strong> 次 · 消耗{' '}
+                  {formatNumber(plan.totalConsumed)} 个（{plan.batches.length} 批）
+                </span>
               </div>
-            ) : (
-              <div class="lsb-muted">可用材料 {plan.totalUsable} 个，不足合成 1 次</div>
-            )}
-          </div>
-        ))}
+              {plan.skippedExcluded.length > 0 && (
+                <div class="lsb-muted">已排除：{plan.skippedExcluded.join('、')}</div>
+              )}
+              {consumes.length > 0 ? (
+                <div class="lsb-forge-pill-list">
+                  {consumes.map((c) => (
+                    <span
+                      class={`lsb-forge-pill lsb-num ${c.name === '反贼' ? 'is-warn' : ''}`}
+                      key={c.titleId}
+                    >
+                      {c.icon && <span>{c.icon}</span>}
+                      <span>{c.name}</span>
+                      <span class="lsb-forge-pill-qty">×{formatNumber(c.qty)}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div class="lsb-muted">可用材料 {plan.totalUsable} 个，不足合成 1 次</div>
+              )}
+            </div>
+          );
+        })}
       </ConfirmModal>
 
       <div class="lsb-tab-footer">
-        <div class="lsb-muted">
-          已选档位：<strong>{config.forgeTiers.map((t) => FORGE_RULES[t].sourceCode).join(' / ') || '无'}</strong> ·{' '}
-          {config.forgeChain ? '链式熔炼' : '仅当前档'} · 保护 {config.forgeExcludedTitles.length} 个
+        <div class="lsb-muted lsb-num">
+          已选：<strong>{selectedTiers.map((t) => FORGE_RULES[t].sourceCode).join(' / ') || '无'}</strong> ·{' '}
+          {config.forgeChain ? '链式' : '单档'} · 保护 {config.forgeExcludedTitles.length} 项
+          {forgeLoaded && (
+            <>
+              {' '}
+              · 当前可合 <strong>{formatNumber(totalLiveForges)}</strong> 次
+            </>
+          )}
         </div>
         {heldByOther ? (
           <button class="lsb-btn danger" onClick={stopGlobalTask}>
@@ -551,7 +630,7 @@ export function ForgeTab() {
         ) : (
           <button
             class="lsb-btn primary"
-            disabled={loading || taskState.running || config.forgeTiers.length === 0}
+            disabled={loading || taskState.running || selectedTiers.length === 0}
             onClick={() => void generatePreview()}
           >
             生成熔炼预览

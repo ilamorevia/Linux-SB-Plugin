@@ -23,7 +23,12 @@ import {
   saveGachaConfig,
   savePullStats,
 } from './state';
-import { loadPersistedPullSessionStats, savePersistedPullSessionStats } from './taskLease';
+import {
+  loadPersistedForgeSessionStats,
+  loadPersistedPullSessionStats,
+  savePersistedForgeSessionStats,
+  savePersistedPullSessionStats,
+} from './taskLease';
 import type {
   AutoMarketSettings,
   AutoMarketTitleRule,
@@ -55,6 +60,7 @@ export class GachaStore {
   private historyStats: PullStatsRecord;
   private sessionStats: PullStatsRecord;
   private forgeStats: ForgeStatsRecord;
+  private sessionForgeStats: ForgeStatsRecord;
   private balance: number | null = null;
   private todayRecyclePrice: number | null = null;
   private catalog: TitleBadgeInfo[] = [];
@@ -108,6 +114,7 @@ export class GachaStore {
     this.historyStats = loadPullStats();
     this.sessionStats = loadPersistedPullSessionStats();
     this.forgeStats = loadForgeStats();
+    this.sessionForgeStats = loadPersistedForgeSessionStats();
     this.communityStats = loadCachedCommunityStats();
     this.pendingCloudUpload = loadPendingUpload();
 
@@ -315,6 +322,7 @@ export class GachaStore {
 
   reloadPersistedSessionStats(): void {
     this.sessionStats = loadPersistedPullSessionStats();
+    this.sessionForgeStats = loadPersistedForgeSessionStats();
     this.emit();
   }
 
@@ -331,6 +339,23 @@ export class GachaStore {
   resetForgeStats(): void {
     this.forgeStats = createEmptyForgeStats();
     saveForgeStats(this.forgeStats);
+    this.emit();
+  }
+
+  getSessionForgeStats(): ForgeStatsRecord {
+    return this.sessionForgeStats;
+  }
+
+  setSessionForgeStats(stats: ForgeStatsRecord): void {
+    this.sessionForgeStats = stats;
+    savePersistedForgeSessionStats(stats);
+    this.emit();
+  }
+
+  resetSessionForgeStats(): void {
+    this.sessionForgeStats = createEmptyForgeStats();
+    savePersistedForgeSessionStats(this.sessionForgeStats);
+    this.lastForgeResult = null;
     this.emit();
   }
 

@@ -2203,6 +2203,74 @@ table.lsb-table tr.dimmed {
 .lsb-prob-bar-fill.is-cloud-ref {
   opacity: 0.34;
 }
+
+/* Forge Live Consume Preview & Session Strip */
+.lsb-chip-count {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.lsb-chip-count.zero {
+  opacity: 0.45;
+  font-weight: 500;
+}
+.lsb-forge-plan-box {
+  padding-top: 8px;
+  border-top: 0.5px solid var(--lsb-separator-subtle);
+}
+.lsb-forge-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lsb-forge-plan-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.lsb-forge-plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lsb-forge-pill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lsb-forge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 8px;
+  border-radius: 7px;
+  background: var(--lsb-fill);
+  font-size: 11.5px;
+  color: var(--lsb-text);
+  white-space: nowrap;
+}
+.lsb-forge-pill-qty {
+  font-weight: 700;
+  color: var(--lsb-text-secondary);
+}
+.lsb-forge-pill.is-warn {
+  background: var(--lsb-danger-soft);
+  color: var(--lsb-danger);
+}
+.lsb-forge-pill.is-warn .lsb-forge-pill-qty {
+  color: var(--lsb-danger);
+}
+.lsb-forge-session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--lsb-fill);
+}
 .lsb-stat-cloud {
   display: flex;
   align-items: center;

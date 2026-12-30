@@ -1,10 +1,11 @@
 import { createCrossTabLease } from '../../core/lease';
 import { readStorage, removeStorage, writeStorage } from '../../core/storage';
-import { createEmptyPullStats } from './logic';
-import type { ForgeSourceRarity, ForgeTierRunOutcome, PullStatsRecord } from './types';
+import { createEmptyForgeStats, createEmptyPullStats } from './logic';
+import type { ForgeSourceRarity, ForgeStatsRecord, ForgeTierRunOutcome, PullStatsRecord } from './types';
 
 const GLOBAL_JOB_KEY = 'gacha_global_task_job';
 const PULL_SESSION_KEY = 'gacha_pull_session_stats';
+const FORGE_SESSION_KEY = 'gacha_forge_session_stats';
 const GLOBAL_LEASE_KEY = 'gacha_global_task_lease';
 
 export const GLOBAL_TASK_LEASE_TTL_MS = 18_000;
@@ -75,4 +76,36 @@ export function loadPersistedPullSessionStats(): PullStatsRecord {
 
 export function savePersistedPullSessionStats(stats: PullStatsRecord): void {
   writeStorage(PULL_SESSION_KEY, stats);
+}
+
+export function loadPersistedForgeSessionStats(): ForgeStatsRecord {
+  const saved = readStorage<Partial<ForgeStatsRecord> | null>(FORGE_SESSION_KEY, null);
+  const empty = createEmptyForgeStats();
+  if (!saved || typeof saved !== 'object' || !saved.tiers) {
+    return empty;
+  }
+  return {
+    tiers: {
+      n: {
+        ...empty.tiers.n,
+        ...(saved.tiers.n ?? {}),
+        byTitle: saved.tiers.n?.byTitle && typeof saved.tiers.n.byTitle === 'object' ? saved.tiers.n.byTitle : {},
+      },
+      r: {
+        ...empty.tiers.r,
+        ...(saved.tiers.r ?? {}),
+        byTitle: saved.tiers.r?.byTitle && typeof saved.tiers.r.byTitle === 'object' ? saved.tiers.r.byTitle : {},
+      },
+      sr: {
+        ...empty.tiers.sr,
+        ...(saved.tiers.sr ?? {}),
+        byTitle: saved.tiers.sr?.byTitle && typeof saved.tiers.sr.byTitle === 'object' ? saved.tiers.sr.byTitle : {},
+      },
+    },
+    updatedAt: saved.updatedAt ?? empty.updatedAt,
+  };
+}
+
+export function savePersistedForgeSessionStats(stats: ForgeStatsRecord): void {
+  writeStorage(FORGE_SESSION_KEY, stats);
 }

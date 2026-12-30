@@ -53,6 +53,15 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
   const deltaParts: string[] = [];
   if (deltaSummary.addedPulls > 0) deltaParts.push(`+${formatNumber(deltaSummary.addedPulls)}抽`);
   if (deltaSummary.addedForges > 0) deltaParts.push(`+${formatNumber(deltaSummary.addedForges)}熔炼`);
+  const scopeUploadLabel =
+    scope === 'pull'
+      ? deltaSummary.addedPulls > 0
+        ? `+${formatNumber(deltaSummary.addedPulls)}抽`
+        : '上传增量'
+      : deltaSummary.addedForges > 0
+        ? `+${formatNumber(deltaSummary.addedForges)}熔炼`
+        : '上传增量';
+  const uploadTooltip = `上传未提交增量（${deltaParts.join(' / ')}），仅包含上次确认后的新实盘记录`;
   const updatedText = community
     ? community.updatedAtMs
       ? formatTime(community.updatedAtMs)
@@ -195,7 +204,7 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
               type="button"
               class="lsb-cloud-upload-pill lsb-num"
               onClick={() => void handlePrepareAndOpen()}
-              title="仅上传自上次确认后的新增实盘记录，不会重复统计"
+              title={uploadTooltip}
             >
               <svg
                 width="12"
@@ -211,7 +220,7 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
                 <path d="M12 19V5" />
                 <path d="m5 12 7-7 7 7" />
               </svg>
-              <span>{deltaParts.join(' / ')}</span>
+              <span>{scopeUploadLabel}</span>
             </button>
           ) : (
             <button

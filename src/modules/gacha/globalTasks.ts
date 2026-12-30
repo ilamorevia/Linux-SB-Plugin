@@ -5,6 +5,7 @@ import { gachaStore } from './context';
 import {
   buildForgeTierPlan,
   computeProfileChanges,
+  createEmptyForgeStats,
   createEmptyPullStats,
   mergeForgeOutcomeIntoStats,
   mergePullIntoStats,
@@ -381,7 +382,7 @@ export async function startGlobalForgeTask(options: {
   tiers: ForgeSourceRarity[];
   forgeChain: boolean;
   excludedTitles: string[];
-  keepCount: number;
+  keepCount?: number;
 }): Promise<void> {
   bindUnloadRelease();
   const orderedTiers = FORGE_TIER_ORDER.filter((t) => options.tiers.includes(t));
@@ -402,7 +403,7 @@ export async function startGlobalForgeTask(options: {
     remainingTiers: orderedTiers,
     forgeChain: options.forgeChain,
     excludedTitles: [...options.excludedTitles],
-    keepCount: options.keepCount,
+    keepCount: 0,
     dryRun: appRuntime.getSettings().dryRun,
     paused: false,
     totalForgesSoFar: 0,
@@ -410,6 +411,8 @@ export async function startGlobalForgeTask(options: {
     startedAt: Date.now(),
   };
 
+  gachaStore.setSessionForgeStats(createEmptyForgeStats());
+  gachaStore.setLastForgeResult(null);
   savePersistedGlobalJob(job);
   await runForgeJob(job, false);
 }
@@ -519,7 +522,7 @@ async function runForgeJob(initialJob: PersistedForgeJob, isResume: boolean): Pr
         currentMaterials,
         tier,
         currentJob.excludedTitles,
-        currentJob.keepCount,
+        0,
         currentSourceValues[tier],
         gachaStore.getConfig().ssrKeepCounts,
       );
@@ -596,6 +599,13 @@ async function runForgeJob(initialJob: PersistedForgeJob, isResume: boolean): Pr
             : tierFallbackProduced.filter((g) => g.rarity === plan.rule.targetRarity);
         outcome.producedTitles = tierProduced;
 
+        const updatedSession = mergeForgeOutcomeIntoStats(
+          gachaStore.getSessionForgeStats(),
+          tier,
+          outcome.forgeCount,
+          outcome.consumed,
+          tierProduced,
+        );
         const updatedHistory = mergeForgeOutcomeIntoStats(
           gachaStore.getForgeStats(),
           tier,
@@ -603,6 +613,7 @@ async function runForgeJob(initialJob: PersistedForgeJob, isResume: boolean): Pr
           outcome.consumed,
           tierProduced,
         );
+        gachaStore.setSessionForgeStats(updatedSession);
         gachaStore.setForgeStats(updatedHistory);
         currentProfile = afterTierProfile;
       }
