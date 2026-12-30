@@ -1141,6 +1141,112 @@ select:disabled {
   color: var(--lsb-accent);
 }
 
+/* Custom Apple-style Select Dropdown Menu */
+.lsb-select-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.lsb-select-btn {
+  appearance: none;
+  border: 0.5px solid var(--lsb-separator-subtle);
+  background: var(--lsb-fill);
+  color: var(--lsb-text);
+  height: 26px;
+  border-radius: 7px;
+  padding: 0 8px 0 9px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--lsb-dur-micro) ease,
+    border-color var(--lsb-dur-micro) ease,
+    box-shadow var(--lsb-dur-micro) ease;
+}
+.lsb-select-btn:hover:not(:disabled) {
+  background: var(--lsb-fill-hover);
+}
+.lsb-select-btn.is-open,
+.lsb-select-btn:focus-visible {
+  outline: none;
+  background: var(--lsb-surface-solid);
+  border-color: var(--lsb-accent);
+  box-shadow: 0 0 0 3px var(--lsb-accent-soft);
+}
+.lsb-select-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lsb-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lsb-select-chevron {
+  color: var(--lsb-text-tertiary);
+  flex-shrink: 0;
+  transition: transform 180ms var(--lsb-ease-out), color var(--lsb-dur-micro) ease;
+}
+.lsb-select-btn.is-open .lsb-select-chevron {
+  transform: rotate(180deg);
+  color: var(--lsb-accent);
+}
+.lsb-select-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 60;
+  min-width: max(100%, 108px);
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--lsb-surface-solid);
+  border: 0.5px solid var(--lsb-separator);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18), var(--lsb-inner-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top left;
+  animation: lsb-tip-pop-bottom 160ms var(--lsb-ease-spring);
+}
+.lsb-select-popover.open-up {
+  top: auto;
+  bottom: calc(100% + 5px);
+  transform-origin: bottom left;
+  animation: lsb-tip-pop-top 160ms var(--lsb-ease-spring);
+}
+.lsb-select-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--lsb-text);
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: background var(--lsb-dur-micro) ease, color var(--lsb-dur-micro) ease;
+}
+.lsb-select-item:hover {
+  background: var(--lsb-fill);
+}
+.lsb-select-item.active {
+  background: var(--lsb-accent-soft);
+  color: var(--lsb-accent);
+  font-weight: 600;
+}
+
 /* Soft Alerts — Entrance & Danger Micro-Shake (Exaggeration) */
 .lsb-alert {
   padding: 8px 11px;

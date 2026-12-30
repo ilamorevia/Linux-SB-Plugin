@@ -6,6 +6,7 @@ import { SkeletonRows, Spinner } from '../../../ui/Feedback';
 import { HelpTip } from '../../../ui/HelpTip';
 import { NumberStepper } from '../../../ui/NumberStepper';
 import { SegmentedNav } from '../../../ui/SegmentedNav';
+import { SelectMenu } from '../../../ui/SelectMenu';
 import {
   isAutoMonitorHeldByOtherTab,
   pauseAutoMarketMonitor,
@@ -742,26 +743,17 @@ export function MarketTab() {
             compact
             value={subView}
             options={[
-              { value: 'publish', label: `行情与上架 (${publishCandidates.length})` },
+              { value: 'publish', label: '行情与上架' },
               {
                 value: 'mine',
-                label: `我的排单 (${activeListings.length}笔 · ${totalActiveRemaining}个${undercutCount > 0 ? ` · ${undercutCount}压价` : ''})`,
+                label: '我的排单',
+                dot: undercutCount > 0 ? 'paused' : undefined,
               },
-              {
-                value: 'orders',
-                label: `交易历史${ordersState.totalCount > 0 ? ` (${ordersState.totalCount})` : ''}`,
-              },
+              { value: 'orders', label: '交易历史' },
               {
                 value: 'auto',
-                label: `自动盯盘${
-                  autoMonitor.running
-                    ? ' · 运行中'
-                    : heldByOther
-                      ? ' · 他页运行中'
-                      : enabledAutoCount > 0
-                        ? ` (${enabledAutoCount})`
-                        : ''
-                }`,
+                label: '自动盯盘',
+                dot: autoMonitor.running || heldByOther ? 'bg' : undefined,
               },
             ]}
             onChange={setSubView}
@@ -798,144 +790,104 @@ export function MarketTab() {
             <div class="lsb-card">
               <div class="lsb-card-title">
                 <span class="lsb-title-inline">
-                  <span>市场行情扫描</span>
-                  <HelpTip text="按最低价抓取非本人在售挂单，展示近 3 档地板深度与税后价（扣 3% 交易税）。" />
+                  <span>自动定价与上架清单</span>
+                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；扫描行情按非本人在售最低价计算税后地板（扣 3% 交易税），各称号保留数在「设置 → 保留设置」统一配置。" />
                 </span>
-                <div class="lsb-row">
+                <div class="lsb-row" style={{ gap: '6px' }}>
                   {todayRecyclePrice && (
                     <span class="lsb-pill neutral lsb-num">今日回收 {todayRecyclePrice}</span>
+                  )}
+                  {hasManualPriceRows && (
+                    <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
+                      恢复自动价
+                    </button>
                   )}
                   <button
                     class="lsb-btn sm primary"
                     disabled={taskState.running || publishCandidates.length === 0}
                     onClick={scanHeldTitles}
                   >
-                    扫描持有的 SSR / 反贼
+                    扫描行情
                   </button>
                 </div>
               </div>
-              <div class="lsb-row">
-                <select
-                  value={scanRarity}
-                  disabled={taskState.running}
-                  onChange={(e) => setScanRarity((e.target as HTMLSelectElement).value as Rarity)}
-                >
-                  <option value="ssr">SSR</option>
-                  <option value="sr">SR</option>
-                  <option value="r">R</option>
-                  <option value="n">N</option>
-                </select>
-                <button class="lsb-btn sm" disabled={taskState.running} onClick={scanByRarity}>
-                  扫该稀有度
-                </button>
-                <input
-                  type="text"
-                  placeholder="精确称号名单查..."
-                  value={customQuery}
-                  disabled={taskState.running}
-                  style={{ width: '160px' }}
-                  onInput={(e) => setCustomQuery((e.target as HTMLInputElement).value)}
-                />
-                <button
-                  class="lsb-btn sm"
-                  disabled={taskState.running || !customQuery.trim()}
-                  onClick={scanCustomTitle}
-                >
-                  单查
-                </button>
-              </div>
-            </div>
 
-            <div class="lsb-card">
-              <div class="lsb-card-title">
-                <span class="lsb-title-inline">
-                  <span>自动定价与上架清单</span>
-                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；各称号保留数在「设置 → 保留设置」统一配置。" />
-                </span>
-                <div class="lsb-row">
-                  {hasManualPriceRows && (
-                    <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
-                      全部恢复自动价
-                    </button>
-                  )}
+              <div class="lsb-row-between" style={{ gap: '8px' }}>
+                <div class="lsb-row" style={{ gap: '10px' }}>
+                  <div class="lsb-field" style={{ gap: '6px' }}>
+                    <label>定价</label>
+                    <SelectMenu<MarketPricingStrategy>
+                      value={config.marketPricingStrategy}
+                      minWidth="104px"
+                      disabled={taskState.running}
+                      ariaLabel="自动定价策略"
+                      options={[
+                        { value: 'floor_minus', label: '地板价 - Δ' },
+                        { value: 'floor_match', label: '平齐地板价' },
+                        { value: 'second_minus', label: '第二低价 - Δ' },
+                        { value: 'manual', label: '仅手动填价' },
+                      ]}
+                      onChange={(val) =>
+                        gachaStore.updateConfig({ marketPricingStrategy: val })
+                      }
+                    />
+                  </div>
+                  <div class="lsb-field" style={{ gap: '6px' }}>
+                    <label>Δ</label>
+                    <NumberStepper
+                      size="sm"
+                      value={config.marketPriceDelta}
+                      min={0}
+                      max={10000}
+                      step={1}
+                      width="90px"
+                      disabled={
+                        taskState.running ||
+                        config.marketPricingStrategy === 'manual' ||
+                        config.marketPricingStrategy === 'floor_match'
+                      }
+                      onChange={(val) => gachaStore.updateConfig({ marketPriceDelta: val })}
+                    />
+                  </div>
+                  <div class="lsb-field" style={{ gap: '6px' }}>
+                    <label>时长</label>
+                    <SelectMenu<number>
+                      value={config.marketDurationHours}
+                      minWidth="74px"
+                      disabled={taskState.running}
+                      ariaLabel="挂单时长"
+                      options={MARKET_DURATION_OPTIONS.map((opt) => ({
+                        value: opt.hours,
+                        label: opt.label,
+                      }))}
+                      onChange={(val) =>
+                        gachaStore.updateConfig({ marketDurationHours: val || 24 })
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div class="lsb-row">
-                <div class="lsb-field">
-                  <label>自动定价</label>
-                  <select
-                    value={config.marketPricingStrategy}
-                    disabled={taskState.running}
-                    onChange={(e) =>
-                      gachaStore.updateConfig({
-                        marketPricingStrategy: (e.target as HTMLSelectElement).value as MarketPricingStrategy,
-                      })
-                    }
-                  >
-                    <option value="floor_minus">地板价 - Δ</option>
-                    <option value="floor_match">平齐地板价</option>
-                    <option value="second_minus">第二低价 - Δ</option>
-                    <option value="manual">仅手动填价</option>
-                  </select>
-                </div>
-                <div class="lsb-field">
-                  <label>Δ</label>
-                  <NumberStepper
-                    size="sm"
-                    value={config.marketPriceDelta}
-                    min={0}
-                    max={10000}
-                    step={1}
-                    width="98px"
-                    disabled={
-                      taskState.running ||
-                      config.marketPricingStrategy === 'manual' ||
-                      config.marketPricingStrategy === 'floor_match'
-                    }
-                    onChange={(val) => gachaStore.updateConfig({ marketPriceDelta: val })}
-                  />
-                </div>
-                <div class="lsb-field">
-                  <label>挂单时长</label>
-                  <select
-                    value={config.marketDurationHours}
-                    disabled={taskState.running}
-                    onChange={(e) =>
-                      gachaStore.updateConfig({
-                        marketDurationHours: Number.parseInt((e.target as HTMLSelectElement).value, 10) || 24,
-                      })
-                    }
-                  >
-                    {MARKET_DURATION_OPTIONS.map((opt) => (
-                      <option key={opt.hours} value={opt.hours}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <label class="lsb-switch-row" style={{ gap: '8px' }}>
+                  <span class="lsb-title-inline" style={{ fontWeight: 500, fontSize: '12.5px' }}>
+                    <span>更新上架</span>
+                    <HelpTip text="开启后自动纳入已在售的同类 SSR / 反贼；提交时先撤回旧排单，再按新单价合并本次一起上架。" />
+                  </span>
+                  <span class="lsb-switch blue">
+                    <input
+                      type="checkbox"
+                      checked={updateRelistMode}
+                      disabled={taskState.running}
+                      onChange={(e) => {
+                        gachaStore.updateConfig({
+                          marketUpdateRelist: (e.target as HTMLInputElement).checked,
+                        });
+                        setConfirmOpen(false);
+                      }}
+                    />
+                    <span class="lsb-switch-track" />
+                  </span>
+                </label>
               </div>
-
-              <label class="lsb-switch-row">
-                <span class="lsb-title-inline" style={{ fontWeight: 500 }}>
-                  <span>更新上架</span>
-                  <HelpTip text="开启后自动纳入已在售的同类 SSR / 反贼；提交时先撤回旧排单，再按新单价合并本次一起上架。" />
-                </span>
-                <span class="lsb-switch blue">
-                  <input
-                    type="checkbox"
-                    checked={updateRelistMode}
-                    disabled={taskState.running}
-                    onChange={(e) => {
-                      gachaStore.updateConfig({
-                        marketUpdateRelist: (e.target as HTMLInputElement).checked,
-                      });
-                      setConfirmOpen(false);
-                    }}
-                  />
-                  <span class="lsb-switch-track" />
-                </span>
-              </label>
 
               <div class="lsb-table-wrap">
                 <table class="lsb-table">
@@ -1004,7 +956,7 @@ export function MarketTab() {
                         const cannotSelect = effectiveQty <= 0;
 
                         return (
-                          <tr key={item.name}>
+                          <tr key={item.name} class={!draft.selected ? 'dimmed' : ''}>
                             <td class="col-center">
                               <input
                                 type="checkbox"
@@ -1058,13 +1010,25 @@ export function MarketTab() {
                               {summary ? (
                                 summary.floorPrice !== null ? (
                                   <div class="lsb-cell-stack">
-                                    <div style={{ whiteSpace: 'nowrap' }}>
-                                      地板 <strong>{formatNumber(summary.floorPrice)}</strong> · 税后{' '}
-                                      {formatNumber(summary.netFloorPrice ?? 0)}
+                                    <div class="lsb-row lsb-num" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                                      <span>
+                                        地板 <strong>{formatNumber(summary.floorPrice)}</strong>
+                                      </span>
+                                      <span class="lsb-muted">
+                                        税后 {formatNumber(summary.netFloorPrice ?? 0)}
+                                      </span>
                                       {summary.recycleDiff !== null && (
-                                        <span class="lsb-muted" style={{ whiteSpace: 'nowrap' }}>
-                                          {' '}
-                                          (比回收 {summary.recycleDiff >= 0 ? `+${summary.recycleDiff}` : summary.recycleDiff})
+                                        <span
+                                          class={
+                                            summary.recycleDiff > 0
+                                              ? 'lsb-pill neutral'
+                                              : 'lsb-muted'
+                                          }
+                                          title={`税后地板价较今日回收价 ${summary.recycleDiff >= 0 ? `+${summary.recycleDiff}` : summary.recycleDiff}`}
+                                        >
+                                          {summary.recycleDiff >= 0
+                                            ? `+${formatNumber(summary.recycleDiff)}`
+                                            : formatNumber(summary.recycleDiff)}
                                         </span>
                                       )}
                                     </div>
@@ -1079,7 +1043,7 @@ export function MarketTab() {
                                   <span class="lsb-muted">暂无他人挂单</span>
                                 )
                               ) : (
-                                <span class="lsb-muted">未扫描</span>
+                                <span class="lsb-muted">-</span>
                               )}
                             </td>
                             <td class="col-center">
@@ -1178,11 +1142,45 @@ export function MarketTab() {
               </div>
             </div>
 
-            {scannedNonHeld.length > 0 && (
-              <div class="lsb-card">
-                <div class="lsb-card-title">
-                  <span>额外扫描到的市场行情</span>
+            <div class="lsb-card">
+              <div class="lsb-card-title">
+                <span>自定义查价</span>
+                <div class="lsb-row" style={{ gap: '6px' }}>
+                  <SelectMenu<Rarity>
+                    value={scanRarity}
+                    minWidth="68px"
+                    disabled={taskState.running}
+                    ariaLabel="扫描稀有度"
+                    options={[
+                      { value: 'ssr', label: 'SSR' },
+                      { value: 'sr', label: 'SR' },
+                      { value: 'r', label: 'R' },
+                      { value: 'n', label: 'N' },
+                    ]}
+                    onChange={setScanRarity}
+                  />
+                  <button class="lsb-btn sm" disabled={taskState.running} onClick={scanByRarity}>
+                    扫该稀有度
+                  </button>
+                  <input
+                    type="text"
+                    placeholder="精确称号名单查..."
+                    value={customQuery}
+                    disabled={taskState.running}
+                    style={{ width: '148px' }}
+                    onInput={(e) => setCustomQuery((e.target as HTMLInputElement).value)}
+                  />
+                  <button
+                    class="lsb-btn sm"
+                    disabled={taskState.running || !customQuery.trim()}
+                    onClick={scanCustomTitle}
+                  >
+                    单查
+                  </button>
                 </div>
+              </div>
+
+              {scannedNonHeld.length > 0 && (
                 <div class="lsb-table-wrap">
                   <table class="lsb-table">
                     <thead>
@@ -1220,13 +1218,26 @@ export function MarketTab() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </>
         ) : subView === 'mine' ? (
           <div class="lsb-card">
             <div class="lsb-card-title">
               <span>我的在售排单</span>
+              {historyListingsCount > 0 && (
+                <label class="lsb-switch-row" style={{ gap: '8px', fontWeight: 400, fontSize: '12px' }}>
+                  <span class="lsb-muted">显示历史 ({historyListingsCount})</span>
+                  <span class="lsb-switch blue">
+                    <input
+                      type="checkbox"
+                      checked={showHistoryListings}
+                      onChange={(e) => setShowHistoryListings((e.target as HTMLInputElement).checked)}
+                    />
+                    <span class="lsb-switch-track" />
+                  </span>
+                </label>
+              )}
             </div>
 
             <div class="lsb-stat-grid cols-3">
@@ -1256,20 +1267,6 @@ export function MarketTab() {
                   </span>
                 ))}
               </div>
-            )}
-
-            {historyListingsCount > 0 && (
-              <label class="lsb-switch-row">
-                <span style={{ fontWeight: 500 }}>显示历史排单（{historyListingsCount}）</span>
-                <span class="lsb-switch blue">
-                  <input
-                    type="checkbox"
-                    checked={showHistoryListings}
-                    onChange={(e) => setShowHistoryListings((e.target as HTMLInputElement).checked)}
-                  />
-                  <span class="lsb-switch-track" />
-                </span>
-              </label>
             )}
 
             <div class="lsb-table-wrap">
@@ -1359,10 +1356,10 @@ export function MarketTab() {
         ) : subView === 'orders' ? (
           <div class="lsb-card">
             <div class="lsb-card-title">
-              <span>交易历史流水（卖出 / 买入）</span>
+              <span>交易历史流水</span>
               <div class="lsb-row">
                 <button
-                  class="lsb-btn sm ghost"
+                  class="lsb-btn sm"
                   disabled={filteredOrders.length === 0}
                   onClick={() =>
                     downloadTextFile(
@@ -1417,7 +1414,7 @@ export function MarketTab() {
                 compact
                 value={orderSideFilter}
                 options={[
-                  { value: 'all', label: `全部 (${ordersState.orders.length})` },
+                  { value: 'all', label: '全部' },
                   { value: 'sell', label: '卖出' },
                   { value: 'buy', label: '买入' },
                 ]}

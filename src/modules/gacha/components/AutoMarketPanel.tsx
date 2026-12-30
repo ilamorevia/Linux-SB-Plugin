@@ -99,7 +99,7 @@ export function AutoMarketPanel() {
         <div class="lsb-card-title">
           <span>全局轮询与风控参数</span>
           <button class="lsb-btn sm ghost" onClick={() => setShowAdvanced((v) => !v)}>
-            {showAdvanced ? '收起参数 ▾' : '展开参数 ▸'}
+            {showAdvanced ? '收起参数' : '展开参数'}
           </button>
         </div>
 
