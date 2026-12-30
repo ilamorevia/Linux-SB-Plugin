@@ -354,7 +354,6 @@ export class GachaService {
       csrfFallbackPath: '/gacha_profile',
       module: 'gacha-profile',
       actionLabel: `佩戴称号「${params.item.name}${serialTag}」`,
-      asFormPost: true,
     });
   }
 
@@ -378,7 +377,6 @@ export class GachaService {
         csrfFallbackPath: '/gacha_profile',
         module: 'gacha-profile',
         actionLabel: `卸下称号「${params.item.name}${serialTag}」`,
-        asFormPost: true,
       },
     );
   }

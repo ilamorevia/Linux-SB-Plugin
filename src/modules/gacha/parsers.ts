@@ -106,34 +106,47 @@ function normalizeFormAction(rawAction: string | null): string {
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }
 
-function extractFormSpec(form: HTMLFormElement): ProfileFormSpec | null {
+function extractFormSpec(form: HTMLFormElement, doc: Document): ProfileFormSpec | null {
   const action = normalizeFormAction(form.getAttribute('action'));
   if (!action) return null;
 
   const fields: Array<[string, string]> = [];
+  const seenControls = new Set<Element>();
   let instanceField: string | undefined;
 
-  for (const el of Array.from(form.elements)) {
+  const collectControl = (el: Element) => {
+    if (seenControls.has(el)) return;
+    seenControls.add(el);
     if (
       el instanceof HTMLInputElement ||
       el instanceof HTMLSelectElement ||
       el instanceof HTMLTextAreaElement
     ) {
-      if (el.disabled || !el.name) continue;
-      if (/csrf/i.test(el.name)) continue;
+      if (el.disabled || !el.name) return;
+      if (/csrf/i.test(el.name)) return;
       if (el instanceof HTMLInputElement) {
         const type = (el.type || 'text').toLowerCase();
-        if (type === 'submit' || type === 'button' || type === 'reset' || type === 'file') continue;
-        if ((type === 'checkbox' || type === 'radio') && !el.checked) continue;
+        if (type === 'submit' || type === 'button' || type === 'reset' || type === 'file') return;
+        if ((type === 'checkbox' || type === 'radio') && !el.checked) return;
         fields.push([el.name, el.value]);
       } else if (el instanceof HTMLSelectElement) {
-        if (/instance/i.test(el.name)) {
+        if (/(instance|inventory)/i.test(el.name)) {
           instanceField = el.name;
         }
         fields.push([el.name, el.value]);
       } else {
         fields.push([el.name, el.value]);
       }
+    }
+  };
+
+  for (const el of Array.from(form.elements)) {
+    collectControl(el);
+  }
+  if (form.id) {
+    const escapedId = form.id.replace(/["\\]/g, '\\$&');
+    for (const el of Array.from(doc.querySelectorAll(`[form="${escapedId}"]`))) {
+      collectControl(el);
     }
   }
 
@@ -174,7 +187,7 @@ export function parseProfilePage(doc: Document): { balance: number | null; items
   for (const form of Array.from(doc.querySelectorAll<HTMLFormElement>('form'))) {
     if (form.closest('.gacha-profile-item')) continue;
     if (classifyProfileForm(form) === 'unequip') {
-      globalUnequipForm = extractFormSpec(form) ?? undefined;
+      globalUnequipForm = extractFormSpec(form, doc) ?? undefined;
       if (globalUnequipForm) break;
     }
   }
@@ -249,10 +262,17 @@ export function parseProfilePage(doc: Document): { balance: number | null; items
     for (const form of Array.from(card.querySelectorAll<HTMLFormElement>('form'))) {
       const kind = classifyProfileForm(form);
       if (kind === 'equip' && !equipForm) {
-        equipForm = extractFormSpec(form) ?? undefined;
+        equipForm = extractFormSpec(form, doc) ?? undefined;
       } else if (kind === 'unequip' && !unequipForm) {
-        unequipForm = extractFormSpec(form) ?? undefined;
+        unequipForm = extractFormSpec(form, doc) ?? undefined;
       }
+    }
+    if (!equipForm && titleId !== undefined) {
+      equipForm = {
+        action: '/gacha_equip',
+        fields: [['title_id', String(titleId)]],
+        instanceField: badge.rarity === 'ur' ? 'instance_id' : undefined,
+      };
     }
     if (equipped && !unequipForm && globalUnequipForm) {
       unequipForm = globalUnequipForm;

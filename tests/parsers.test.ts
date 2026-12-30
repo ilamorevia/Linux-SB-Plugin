@@ -138,22 +138,23 @@ describe('gacha HTML parsers (verified against linux.sb DOM)', () => {
             <span class="gacha-title-rarity">720</span>
           </span>
         </div>
-        <form method="post" action="/gacha_equip">
-          <input type="hidden" name="csrf_token" value="secret">
+        <select name="instance_id" form="gachaUrEquip24">
+          <option value="1317" selected>#720</option>
+          <option value="1318">#062</option>
+        </select>
+        <form id="gachaUrEquip24" method="post" action="/gacha_equip">
+          <input type="hidden" name="_csrf" value="secret">
           <input type="hidden" name="title_id" value="24">
-          <select name="instance_id">
-            <option value="1317" selected>#720</option>
-            <option value="1318">#062</option>
-          </select>
-          <button type="submit">切换佩戴</button>
+          <button type="submit" class="gacha-equip-btn">佩戴</button>
         </form>
         <form method="post" action="/gacha_unequip">
-          <input type="hidden" name="csrf_token" value="secret">
+          <input type="hidden" name="_csrf" value="secret">
           <button type="submit">卸下</button>
         </form>
-        <form method="post" action="/gacha_lock">
-          <input type="hidden" name="title_id" value="24">
-          <button type="submit">解锁</button>
+        <form method="post" action="/gacha_title_lock">
+          <input type="hidden" name="inventory_id" value="1171554">
+          <input type="hidden" name="locked" value="0">
+          <button type="submit" class="gacha-unequip-btn">解锁</button>
         </form>
       </div>
       <div class="gacha-profile-item">
@@ -177,8 +178,8 @@ describe('gacha HTML parsers (verified against linux.sb DOM)', () => {
     expect(parsed.items[0].equipForm).toEqual({
       action: '/gacha_equip',
       fields: [
-        ['title_id', '24'],
         ['instance_id', '1317'],
+        ['title_id', '24'],
       ],
       instanceField: 'instance_id',
     });

@@ -225,15 +225,28 @@ export function SettingsTab() {
     try {
       const res = await gachaStore.service.equipTitle({ item: profile, instanceId, serial });
       const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
-      appRuntime.log(
-        res.dryRun ? 'dryrun' : 'success',
-        '设置',
-        `${res.dryRun ? '[模拟] ' : ''}已佩戴称号「${profile.name}${serialTag}」`,
-      );
+      const serverNote = res.message || res.tip;
       if (!res.dryRun) {
         const fresh = await gachaStore.service.fetchProfile();
         gachaStore.setProfileData(fresh.items, fresh.balance);
+        const nowEquipped = fresh.items.find(
+          (i) => i.name === profile.name && i.rarity === profile.rarity && i.equipped,
+        );
+        if (!nowEquipped) {
+          appRuntime.log(
+            'warn',
+            '设置',
+            `佩戴「${profile.name}${serialTag}」后站内状态未变更${serverNote ? `（${serverNote}）` : '，请查看日志详情'}`,
+            res.raw,
+          );
+          return;
+        }
       }
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '设置',
+        `${res.dryRun ? '[模拟] ' : ''}已佩戴称号「${profile.name}${serialTag}」${serverNote ? `（${serverNote}）` : ''}`,
+      );
     } catch (err) {
       appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
     } finally {
@@ -247,15 +260,16 @@ export function SettingsTab() {
     try {
       const res = await gachaStore.service.unequipTitle({ item: profile, serial });
       const serialTag = serial ? ` #${serial.replace(/^#/, '')}` : '';
-      appRuntime.log(
-        res.dryRun ? 'dryrun' : 'success',
-        '设置',
-        `${res.dryRun ? '[模拟] ' : ''}已卸下称号「${profile.name}${serialTag}」`,
-      );
+      const serverNote = res.message || res.tip;
       if (!res.dryRun) {
         const fresh = await gachaStore.service.fetchProfile();
         gachaStore.setProfileData(fresh.items, fresh.balance);
       }
+      appRuntime.log(
+        res.dryRun ? 'dryrun' : 'success',
+        '设置',
+        `${res.dryRun ? '[模拟] ' : ''}已卸下称号「${profile.name}${serialTag}」${serverNote ? `（${serverNote}）` : ''}`,
+      );
     } catch (err) {
       appRuntime.log('error', '设置', err instanceof Error ? err.message : String(err));
     } finally {
