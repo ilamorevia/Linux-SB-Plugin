@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
+import { HelpTip } from '../../../ui/HelpTip';
 import { isAutoMonitorHeldByOtherTab } from '../autoMonitor';
 import { gachaStore } from '../context';
 import { groupActiveListingsByTargets } from '../logic';
@@ -41,8 +42,9 @@ export function AutoMarketPanel() {
     <>
       <div class="lsb-card">
         <div class="lsb-card-title">
-          <span>
-            自动盯盘总览（严格互斥：已上架走调价 · 未上架走抄底）
+          <span class="lsb-title-inline">
+            <span>自动盯盘总览</span>
+            <HelpTip text="单称号严格互斥：已在售走自动调价，未上架走自动抄底；UR 称号禁止自动买卖。" />
           </span>
           <span
             class={`lsb-pill ${
@@ -152,14 +154,16 @@ export function AutoMarketPanel() {
                 />
               </div>
               <div class="lsb-field">
-                <label>忽略孤单量</label>
+                <label class="lsb-title-inline">
+                  <span>忽略孤单量</span>
+                  <HelpTip text="忽略最前累计数量少于该值的低价孤单（防钓鱼单），0 表示不忽略。" />
+                </label>
                 <input
                   type="number"
                   min={0}
                   max={500}
                   value={autoCfg.ignoreSmallQty}
                   style={{ width: '62px' }}
-                  title="忽略最前累计数量少于该值的低价孤单，0 表示不忽略"
                   onInput={(e) =>
                     gachaStore.updateAutoMarket({
                       ignoreSmallQty: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
@@ -187,14 +191,16 @@ export function AutoMarketPanel() {
 
             <div class="lsb-row">
               <div class="lsb-field">
-                <label>积分保底余额</label>
+                <label class="lsb-title-inline">
+                  <span>积分保底余额</span>
+                  <HelpTip text="账户余额低于此值时停止抄底买入。" />
+                </label>
                 <input
                   type="number"
                   min={0}
                   step={500}
                   value={autoCfg.minBalance}
                   style={{ width: '92px' }}
-                  title="账户余额低于此值时停止抄底买入"
                   onInput={(e) =>
                     gachaStore.updateAutoMarket({
                       minBalance: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
@@ -203,31 +209,30 @@ export function AutoMarketPanel() {
                 />
               </div>
               <div class="lsb-field">
-                <label>本次买入预算上限</label>
+                <label class="lsb-title-inline">
+                  <span>本次买入预算上限</span>
+                  <HelpTip text="本次启动自动盯盘最多消耗的积分上限，0 表示不限。" />
+                </label>
                 <input
                   type="number"
                   min={0}
                   step={500}
                   value={autoCfg.sessionBuyBudget}
                   style={{ width: '92px' }}
-                  title="本次启动自动盯盘最多花掉的积分，0 表示不限"
                   onInput={(e) =>
                     gachaStore.updateAutoMarket({
                       sessionBuyBudget: Math.max(0, Number.parseInt((e.target as HTMLInputElement).value, 10) || 0),
                     })
                   }
                 />
-                <span class="lsb-muted">（0 = 不限）</span>
               </div>
             </div>
 
             <label class="lsb-switch-row">
-              <div>
-                <div style={{ fontWeight: 500 }}>调价重挂时顺便合并背包可售库存（仅 SSR，扣除保留数）</div>
-                <div class="lsb-muted">
-                  关闭时仅原样重挂刚撤回的在售数量，避免误挂背包库存（R 级「反贼」始终仅原样重挂）
-                </div>
-              </div>
+              <span class="lsb-title-inline" style={{ fontWeight: 500 }}>
+                <span>调价时合并背包 SSR 库存</span>
+                <HelpTip text="开启后调价重挂顺便合并背包可售 SSR（自动扣除保留数）；关闭仅原样重挂撤回数量。R 级「反贼」始终仅原样重挂。" />
+              </span>
               <span class="lsb-switch blue">
                 <input
                   type="checkbox"
@@ -247,7 +252,10 @@ export function AutoMarketPanel() {
 
       <div class="lsb-card">
         <div class="lsb-card-title">
-          <span>自动化规则配置（SSR + R 反贼 · UR 禁止自动买卖）</span>
+          <span class="lsb-title-inline">
+            <span>自动化规则配置</span>
+            <HelpTip text="支持 SSR 及 R 级「反贼」（UR 禁止自动买卖）；底板价、买入价、最大抄底数填 0 表示关闭该项限制。" />
+          </span>
           <div class="lsb-row">
             <button class="lsb-btn sm ghost" onClick={() => toggleAll(true)}>
               全部开启
@@ -419,9 +427,7 @@ export function AutoMarketPanel() {
           }}
         >
           {monitor.events.length === 0 ? (
-            <div class="lsb-log-item info">
-              暂无盯盘事件。勾选要自动化的称号并填入「调价底板价 / 抄底买入价」后，点击底部「启动自动盯盘」。
-            </div>
+            <div class="lsb-log-item info">暂无盯盘事件</div>
           ) : (
             monitor.events.slice(0, 30).map((ev) => (
               <div class={`lsb-log-item ${ev.level}`} key={ev.id}>

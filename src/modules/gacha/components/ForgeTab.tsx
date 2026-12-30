@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, formatTime } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { HelpTip } from '../../../ui/HelpTip';
+import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalForgeTask, stopGlobalTask } from '../globalTasks';
@@ -217,10 +219,10 @@ export function ForgeTab() {
           </div>
 
           <label class="lsb-switch-row">
-            <div>
-              <div style={{ fontWeight: 500 }}>逐级链式熔炼</div>
-              <div class="lsb-muted">低档完成后自动刷新库存，将新产出继续熔炼至下一档</div>
-            </div>
+            <span class="lsb-title-inline" style={{ fontWeight: 500 }}>
+              <span>逐级链式熔炼</span>
+              <HelpTip text="低档完成后自动刷新库存，将新产出继续熔炼至下一档。" />
+            </span>
             <span class="lsb-switch blue">
               <input
                 type="checkbox"
@@ -237,7 +239,10 @@ export function ForgeTab() {
 
           <div class="lsb-row-between">
             <div class="lsb-field">
-              <label>其余称号保底保留数</label>
+              <label class="lsb-title-inline">
+                <span>其余称号保底保留数</span>
+                <HelpTip text="已佩戴称号自动保留 1 个，站内已锁定称号自动排除。" />
+              </label>
               <input
                 type="number"
                 min={0}
@@ -252,7 +257,6 @@ export function ForgeTab() {
                 }}
               />
             </div>
-            <span class="lsb-muted">已佩戴自动留 1 个，已锁定自动排除</span>
           </div>
         </div>
 
@@ -374,23 +378,20 @@ export function ForgeTab() {
 
           <CloudStatsBar scope="forge" />
 
-          <div class="lsb-segmented compact">
-            {FORGE_TIER_ORDER.map((tier) => {
+          <SegmentedNav
+            compact
+            value={statsTier}
+            options={FORGE_TIER_ORDER.map((tier) => {
               const rule = FORGE_RULES[tier];
               const count = forgeStats.tiers[tier].totalForges;
               const cloudCnt = community?.forge.tiers[tier]?.totalForges ?? 0;
-              return (
-                <button
-                  key={tier}
-                  class={`lsb-seg-btn ${statsTier === tier ? 'active' : ''}`}
-                  onClick={() => setStatsTier(tier)}
-                >
-                  {rule.sourceCode}×{rule.cost}→{rule.targetCode} ({formatNumber(count)}
-                  {cloudCnt > 0 ? ` / 云${formatNumber(cloudCnt)}` : ''})
-                </button>
-              );
+              return {
+                value: tier,
+                label: `${rule.sourceCode}×${rule.cost}→${rule.targetCode} (${formatNumber(count)}${cloudCnt > 0 ? ` / 云${formatNumber(cloudCnt)}` : ''})`,
+              };
             })}
-          </div>
+            onChange={setStatsTier}
+          />
 
           <div class="lsb-muted lsb-num">
             {activeTierRule.sourceCode} × {activeTierRule.cost} → {activeTierRule.targetCode}：本地累计{' '}
@@ -419,7 +420,7 @@ export function ForgeTab() {
                 {activeTierTitles.length === 0 ? (
                   <tr>
                     <td colSpan={5} class="lsb-muted">
-                      该档位暂无熔炼统计记录（实盘熔炼会自动按档累计，也可点击「同步云端」查看全服概率）
+                      暂无熔炼记录
                     </td>
                   </tr>
                 ) : (
@@ -456,9 +457,11 @@ export function ForgeTab() {
 
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>已保护（不参与熔炼）的称号（{config.forgeExcludedTitles.length} 个）</span>
+            <span class="lsb-title-inline">
+              <span>熔炼保护称号（{config.forgeExcludedTitles.length}）</span>
+              <HelpTip text="点击标签切换保护状态，已保护的 N / R / SR 称号不参与熔炼，与「设置 → 我的称号」同步。" />
+            </span>
             <div class="lsb-row">
-              <span class="lsb-muted">与「设置 → 我的称号」同步</span>
               {config.forgeExcludedTitles.length > 0 && (
                 <button
                   class="lsb-btn sm ghost"
@@ -479,8 +482,8 @@ export function ForgeTab() {
             if (list.length === 0) return null;
             return (
               <div key={tier}>
-                <div class="lsb-muted" style={{ marginBottom: '6px' }}>
-                  <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span> 点击切换保护/排除
+                <div style={{ marginBottom: '6px' }}>
+                  <span class={`lsb-rarity ${tier}`}>{RARITY_LABELS[tier]}</span>
                 </div>
                 <div class="lsb-chips">
                   {list.map((t) => {

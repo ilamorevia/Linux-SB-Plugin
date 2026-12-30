@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { HelpTip } from '../../../ui/HelpTip';
+import { SegmentedNav } from '../../../ui/SegmentedNav';
 import { compareProbabilities } from '../cloudStats';
 import { gachaStore } from '../context';
 import { isGlobalTaskHeldByOtherTab, startGlobalPullTask, stopGlobalTask } from '../globalTasks';
@@ -119,7 +121,10 @@ export function PullTab() {
       <div class="lsb-tab-scroll">
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>百连抽任务（800 积分 / 次）</span>
+            <span class="lsb-title-inline">
+              <span>百连抽任务</span>
+              <HelpTip text="每次百连消耗 800 积分，余额不足或低于保底余额时自动停止；在 linux.sb 切换页面自动续跑。" />
+            </span>
             <div class="lsb-row">
               <span class="lsb-pill info lsb-num">积分 {balance !== null ? formatNumber(balance) : '未加载'}</span>
               <button class="lsb-btn sm" disabled={loading || taskState.running} onClick={refreshHome}>
@@ -175,22 +180,20 @@ export function PullTab() {
 
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>出货统计</span>
+            <span class="lsb-title-inline">
+              <span>出货统计</span>
+              <HelpTip text="N 级称号单次命中产出 2 张，出货次数按实际命中计。" />
+            </span>
             <div class="lsb-row">
-              <div class="lsb-segmented compact">
-                <button
-                  class={`lsb-seg-btn ${statsView === 'session' ? 'active' : ''}`}
-                  onClick={() => setStatsView('session')}
-                >
-                  本次任务
-                </button>
-                <button
-                  class={`lsb-seg-btn ${statsView === 'history' ? 'active' : ''}`}
-                  onClick={() => setStatsView('history')}
-                >
-                  历史累计
-                </button>
-              </div>
+              <SegmentedNav
+                compact
+                value={statsView}
+                options={[
+                  { value: 'session', label: '本次任务' },
+                  { value: 'history', label: '历史累计' },
+                ]}
+                onChange={setStatsView}
+              />
               <button
                 class="lsb-btn sm ghost"
                 onClick={() =>
@@ -235,7 +238,7 @@ export function PullTab() {
           <div class="lsb-muted lsb-num">
             累计 <strong>{derived.totalBatches}</strong> 次百连（<strong>{formatNumber(derived.totalPulls)}</strong> 抽）·
             出货 <strong>{formatHits(derived.totalHits)}</strong> 次 / 共获{' '}
-            <strong>{formatNumber(derived.totalCards)}</strong> 张（N 卡 1 抽 2 张）· 消耗{' '}
+            <strong>{formatNumber(derived.totalCards)}</strong> 张 · 消耗{' '}
             <strong>{formatNumber(stats.totalSpent)}</strong> 积分
           </div>
 
@@ -377,7 +380,7 @@ export function PullTab() {
 
       <div class="lsb-tab-footer">
         <div class="lsb-muted lsb-num">
-          计划 <strong>{batches}</strong> 次百连 · 最高消耗 <strong>{formatNumber(maxCost)}</strong> 积分（全站切页自动续跑）
+          计划 <strong>{batches}</strong> 次百连 · 最高消耗 <strong>{formatNumber(maxCost)}</strong> 积分
         </div>
         {heldByOther ? (
           <button class="lsb-btn danger" onClick={stopGlobalTask}>

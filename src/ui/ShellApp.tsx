@@ -5,6 +5,7 @@ import { PANEL_MIN_HEIGHT, PANEL_MIN_WIDTH, PANEL_PRESETS } from '../core/storag
 import { detectSiteTheme, observeSiteTheme, type ThemeMode } from '../core/theme';
 import type { PluginTabDefinition } from '../core/types';
 import { formatTime } from '../core/utils';
+import { SegmentedNav } from './SegmentedNav';
 
 interface ShellAppProps {
   tabs: PluginTabDefinition[];
@@ -271,27 +272,22 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
           </header>
 
           <div class="lsb-tabs-wrap">
-            <nav class="lsb-segmented" role="tablist">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  aria-selected={activeTab?.id === tab.id}
-                  class={`lsb-seg-btn ${activeTab?.id === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTabId(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </nav>
+            <SegmentedNav
+              role="tablist"
+              value={activeTab?.id ?? ''}
+              options={tabs.map((tab) => ({ value: tab.id, label: tab.label }))}
+              onChange={(id) => setActiveTabId(id)}
+            />
           </div>
 
-          <main class="lsb-main">{activeTab?.render()}</main>
+          <main class="lsb-main" key={activeTab?.id}>
+            {activeTab?.render()}
+          </main>
 
           {showLogs && (
             <div class="lsb-log-list" aria-label="运行日志">
               {logs.length === 0 ? (
-                <div class="lsb-log-item info">暂无运行日志。当前可在「设置」页切换模拟 / 实盘模式。</div>
+                <div class="lsb-log-item info">暂无运行日志</div>
               ) : (
                 logs.slice(0, 40).map((entry) => (
                   <div class={`lsb-log-item ${entry.level}`} key={entry.id}>
@@ -360,7 +356,7 @@ export function ShellApp({ tabs, initialTabId, initialCollapsed }: ShellAppProps
                     <span class={`lsb-status-dot ${settings.dryRun ? 'dry' : ''}`} />
                     <span>{statusSummary || '就绪'}</span>
                     <span>·</span>
-                    <span>{settings.dryRun ? 'Dry-Run 模拟（不发真实 POST）' : '实盘模式'}</span>
+                    <span>{settings.dryRun ? '模拟模式' : '实盘模式'}</span>
                   </div>
                   <div class="lsb-muted" style={{ fontSize: '11px' }} title="拖动面板四边或左上角可自由调整宽高">
                     {settings.panelDimensions.width}×{settings.panelDimensions.height}

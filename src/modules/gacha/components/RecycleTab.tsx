@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, TaskAbortedError } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { HelpTip } from '../../../ui/HelpTip';
 import { gachaStore } from '../context';
 import {
   buildRecyclePlan,
@@ -149,7 +150,16 @@ export function RecycleTab() {
       <div class="lsb-tab-scroll">
         <div class="lsb-card">
           <div class="lsb-card-title">
-            <span>SSR 称号回收（不可逆）</span>
+            <span class="lsb-title-inline">
+              <span>SSR 称号回收</span>
+              <HelpTip
+                text={`回收操作不可逆。「富可敌国」已永久取消回收；回收权限与市场差价提示（${
+                  config.recycleMarketWarnDiff === 0
+                    ? '高于即提示'
+                    : `差额 ≥ ${config.recycleMarketWarnDiff} 积分提示`
+                }）在「设置 → 回收设置」配置，各 SSR 保留数在「设置 → 我的称号」配置。`}
+              />
+            </span>
             <div class="lsb-row">
               <span class="lsb-pill info lsb-num">今日回收 {todayPrice ? `${todayPrice} 积分` : '未加载'}</span>
               <button
@@ -163,17 +173,6 @@ export function RecycleTab() {
                 {loading ? '刷新中...' : '刷新'}
               </button>
             </div>
-          </div>
-
-          <div class="lsb-row-between">
-            <span class="lsb-muted">
-              已取消「富可敌国」回收 · 回收权限与市场差价提示（
-              {config.recycleMarketWarnDiff === 0
-                ? '高于即提示'
-                : `差额 ≥ ${config.recycleMarketWarnDiff} 积分提示`}
-              ）在「设置 → 回收设置」配置
-            </span>
-            <span class="lsb-muted">各 SSR 保留数在「设置 → 我的称号」统一配置</span>
           </div>
 
           {lastSummary && <div class="lsb-alert info">{lastSummary}</div>}
@@ -259,7 +258,7 @@ export function RecycleTab() {
                                 {marketWarn && diff !== null
                                   ? ` (+${diff} 建议上架)`
                                   : diff !== null && diff > 0
-                                    ? ` (+${diff}，未达阈值)`
+                                    ? ` (+${diff})`
                                     : ''}
                               </span>
                             ) : (

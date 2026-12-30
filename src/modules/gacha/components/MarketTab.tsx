@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { downloadTextFile, formatNumber, TaskAbortedError } from '../../../core/utils';
 import { ConfirmModal } from '../../../ui/ConfirmModal';
+import { HelpTip } from '../../../ui/HelpTip';
+import { SegmentedNav } from '../../../ui/SegmentedNav';
 import {
   isAutoMonitorHeldByOtherTab,
   pauseAutoMarketMonitor,
@@ -686,41 +688,34 @@ export function MarketTab() {
     <div class="lsb-tab-shell">
       <div class="lsb-tab-scroll">
         <div class="lsb-row-between">
-          <div class="lsb-segmented compact">
-            <button
-              class={`lsb-seg-btn ${subView === 'publish' ? 'active' : ''}`}
-              onClick={() => setSubView('publish')}
-            >
-              行情与上架 ({publishCandidates.length})
-            </button>
-            <button
-              class={`lsb-seg-btn ${subView === 'mine' ? 'active' : ''}`}
-              onClick={() => setSubView('mine')}
-            >
-              我的排单 ({activeListings.length}笔 · {totalActiveRemaining}个
-              {undercutCount > 0 ? ` · ${undercutCount}压价` : ''})
-            </button>
-            <button
-              class={`lsb-seg-btn ${subView === 'orders' ? 'active' : ''}`}
-              onClick={() => setSubView('orders')}
-            >
-              交易历史
-              {ordersState.totalCount > 0 ? ` (${ordersState.totalCount})` : ''}
-            </button>
-            <button
-              class={`lsb-seg-btn ${subView === 'auto' ? 'active' : ''}`}
-              onClick={() => setSubView('auto')}
-            >
-              自动盯盘
-              {autoMonitor.running
-                ? ' · 运行中'
-                : heldByOther
-                  ? ' · 他页运行中'
-                  : enabledAutoCount > 0
-                    ? ` (${enabledAutoCount})`
-                    : ''}
-            </button>
-          </div>
+          <SegmentedNav
+            compact
+            value={subView}
+            options={[
+              { value: 'publish', label: `行情与上架 (${publishCandidates.length})` },
+              {
+                value: 'mine',
+                label: `我的排单 (${activeListings.length}笔 · ${totalActiveRemaining}个${undercutCount > 0 ? ` · ${undercutCount}压价` : ''})`,
+              },
+              {
+                value: 'orders',
+                label: `交易历史${ordersState.totalCount > 0 ? ` (${ordersState.totalCount})` : ''}`,
+              },
+              {
+                value: 'auto',
+                label: `自动盯盘${
+                  autoMonitor.running
+                    ? ' · 运行中'
+                    : heldByOther
+                      ? ' · 他页运行中'
+                      : enabledAutoCount > 0
+                        ? ` (${enabledAutoCount})`
+                        : ''
+                }`,
+              },
+            ]}
+            onChange={setSubView}
+          />
           {subView === 'orders' ? (
             <button
               class="lsb-btn sm"
@@ -740,7 +735,10 @@ export function MarketTab() {
           <>
             <div class="lsb-card">
               <div class="lsb-card-title">
-                <span>市场行情扫描（近 3 档地板）</span>
+                <span class="lsb-title-inline">
+                  <span>市场行情扫描</span>
+                  <HelpTip text="按最低价抓取非本人在售挂单，展示近 3 档地板深度与税后价（扣 3% 交易税）。" />
+                </span>
                 <div class="lsb-row">
                   {todayRecyclePrice && (
                     <span class="lsb-pill neutral lsb-num">今日回收 {todayRecyclePrice}</span>
@@ -788,14 +786,16 @@ export function MarketTab() {
 
             <div class="lsb-card">
               <div class="lsb-card-title">
-                <span>SSR / R 反贼自动定价与上架清单</span>
+                <span class="lsb-title-inline">
+                  <span>自动定价与上架清单</span>
+                  <HelpTip text="支持批量上架 SSR 与 R 级「反贼」；各 SSR 保留数在「设置 → 我的称号」统一配置。" />
+                </span>
                 <div class="lsb-row">
                   {hasManualPriceRows && (
                     <button class="lsb-btn sm ghost" onClick={resetAllAutoPrices}>
                       全部恢复自动价
                     </button>
                   )}
-                  <span class="lsb-muted">SSR 保留数在「设置 → 我的称号」统一配置</span>
                 </div>
               </div>
 
@@ -858,12 +858,10 @@ export function MarketTab() {
               </div>
 
               <label class="lsb-switch-row">
-                <div>
-                  <div style={{ fontWeight: 500 }}>更新上架（先撤回同类在售排单，合并本次一起上架）</div>
-                  <div class="lsb-muted">
-                    开启后自动纳入已在售的同类 SSR / R 反贼；提交时先撤回旧排单再按新单价合并上架
-                  </div>
-                </div>
+                <span class="lsb-title-inline" style={{ fontWeight: 500 }}>
+                  <span>更新上架</span>
+                  <HelpTip text="开启后自动纳入已在售的同类 SSR / 反贼；提交时先撤回旧排单，再按新单价合并本次一起上架。" />
+                </span>
                 <span class="lsb-switch blue">
                   <input
                     type="checkbox"
@@ -1197,9 +1195,7 @@ export function MarketTab() {
 
             {historyListingsCount > 0 && (
               <label class="lsb-switch-row">
-                <span class="lsb-muted">
-                  已自动隐藏 {historyListingsCount} 条已撤回 / 已售罄记录（开启可查看历史）
-                </span>
+                <span style={{ fontWeight: 500 }}>显示历史排单（{historyListingsCount}）</span>
                 <span class="lsb-switch blue">
                   <input
                     type="checkbox"
@@ -1350,26 +1346,16 @@ export function MarketTab() {
             </div>
 
             <div class="lsb-row-between">
-              <div class="lsb-segmented compact">
-                <button
-                  class={`lsb-seg-btn ${orderSideFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setOrderSideFilter('all')}
-                >
-                  全部 ({ordersState.orders.length})
-                </button>
-                <button
-                  class={`lsb-seg-btn ${orderSideFilter === 'sell' ? 'active' : ''}`}
-                  onClick={() => setOrderSideFilter('sell')}
-                >
-                  卖出
-                </button>
-                <button
-                  class={`lsb-seg-btn ${orderSideFilter === 'buy' ? 'active' : ''}`}
-                  onClick={() => setOrderSideFilter('buy')}
-                >
-                  买入
-                </button>
-              </div>
+              <SegmentedNav
+                compact
+                value={orderSideFilter}
+                options={[
+                  { value: 'all', label: `全部 (${ordersState.orders.length})` },
+                  { value: 'sell', label: '卖出' },
+                  { value: 'buy', label: '买入' },
+                ]}
+                onChange={setOrderSideFilter}
+              />
               <input
                 type="text"
                 placeholder="按称号或订单号筛选..."
@@ -1569,7 +1555,7 @@ export function MarketTab() {
           <>
             <div class="lsb-muted lsb-num">
               已开启 <strong>{enabledAutoCount}</strong> / {AUTO_MONITOR_TITLES.length} 个称号 ·{' '}
-              {settings.dryRun ? '模拟演练（不发真实 POST）' : '实盘模式'}
+              {settings.dryRun ? '模拟模式' : '实盘模式'}
             </div>
             <div class="lsb-row">
               {autoMonitor.running ? (

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { appRuntime } from '../../../core/runtime';
 import { formatNumber, formatTime } from '../../../core/utils';
+import { HelpTip } from '../../../ui/HelpTip';
 import { buildGithubUploadIssue, getUnuploadedDeltaSummary } from '../cloudStats';
 import { gachaStore } from '../context';
 import type { ProbabilityComparison } from '../types';
@@ -136,7 +137,10 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
               </>
             )
           ) : (
-            <span>云端全服概率尚未同步（点击「同步云端」获取众人汇总概率对比）</span>
+            <span class="lsb-title-inline">
+              <span>云端样本未同步</span>
+              <HelpTip text="点击「同步云端」拉取全服汇总概率进行对比；「上传增量」仅提交自上次确认后的新增实盘记录，不会重复统计。" />
+            </span>
           )}
         </div>
         <div class="lsb-row" style={{ gap: '6px' }}>
@@ -166,14 +170,12 @@ export function CloudStatsBar({ scope }: CloudStatsBarProps) {
       {pending && (
         <div class="lsb-cloud-pending">
           <div class="lsb-row-between">
-            <div>
-              <strong>待确认增量批次</strong>：
+            <div class="lsb-title-inline">
+              <strong>待确认增量批次</strong>
               <span class="lsb-num">
                 +{formatNumber(pending.addedPulls)} 抽 / +{formatNumber(pending.addedForges)} 熔炼
               </span>
-              <span class="lsb-muted" style={{ marginLeft: '6px' }}>
-                （同批次自动去重，提交 Issue 后点「同步云端」约 20 秒后可自动锁定）
-              </span>
+              <HelpTip text="同批次自动去重；在 GitHub 提交 Issue 后约 20 秒点「同步云端」可自动锁定基线，也可手动点击锁定。" />
             </div>
           </div>
           {copyTip && <div class="lsb-muted">{copyTip}</div>}
