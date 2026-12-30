@@ -23,6 +23,7 @@ import {
 
 export function SettingsTab() {
   const [, setTick] = useState(0);
+  const [subView, setSubView] = useState<'titles' | 'recycle' | 'general'>('titles');
   const [titleSection, setTitleSection] = useState<'ssr' | 'ur' | 'below'>('ssr');
   const [loadingProfile, setLoadingProfile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -153,6 +154,7 @@ export function SettingsTab() {
   }
   const recycleConfigurableSsrs = Array.from(recycleSsrMap.values());
   const recycleAllowedSet = new Set(config.recycleAllowedTitles);
+  const enabledRecycleCount = recycleConfigurableSsrs.filter((s) => recycleAllowedSet.has(s.name)).length;
 
   const toggleRecyclePermission = (name: string) => {
     if (isRecycleForbiddenTitle(name)) return;
@@ -239,12 +241,21 @@ export function SettingsTab() {
   return (
     <div class="lsb-tab-shell">
       <div class="lsb-tab-scroll">
-        <div class="lsb-card">
-          <div class="lsb-card-title">
-            <span class="lsb-title-inline">
-              <span>我的称号</span>
-              <HelpTip text="集中管理各 SSR 保留数、SSR 以下熔炼保护与 UR 编号禁售保护。" />
-            </span>
+        <div class="lsb-row-between">
+          <SegmentedNav
+            compact
+            value={subView}
+            options={[
+              { value: 'titles', label: '我的称号' },
+              {
+                value: 'recycle',
+                label: `回收设置 (${enabledRecycleCount}/${recycleConfigurableSsrs.length})`,
+              },
+              { value: 'general', label: '常规与备份' },
+            ]}
+            onChange={setSubView}
+          />
+          {subView === 'titles' ? (
             <button
               class="lsb-btn sm"
               disabled={loadingProfile || taskState.running}
@@ -252,6 +263,28 @@ export function SettingsTab() {
             >
               {loadingProfile ? '同步中...' : '同步背包'}
             </button>
+          ) : subView === 'recycle' ? (
+            <button
+              class="lsb-btn sm ghost"
+              disabled={taskState.running}
+              onClick={resetRecycleSettings}
+            >
+              恢复默认
+            </button>
+          ) : (
+            <span class={`lsb-pill ${settings.dryRun ? 'dry' : 'live'}`}>
+              {settings.dryRun ? '模拟模式' : '实盘模式'}
+            </span>
+          )}
+        </div>
+
+        {subView === 'titles' ? (
+        <div class="lsb-card" key="settings-titles">
+          <div class="lsb-card-title">
+            <span class="lsb-title-inline">
+              <span>我的称号</span>
+              <HelpTip text="集中管理各 SSR 保留数、SSR 以下熔炼保护与 UR 编号禁售保护。" />
+            </span>
           </div>
 
           <div class="lsb-row-between">
@@ -427,17 +460,13 @@ export function SettingsTab() {
             </div>
           )}
         </div>
-
-        <div class="lsb-card">
+        ) : subView === 'recycle' ? (
+        <div class="lsb-card" key="settings-recycle">
           <div class="lsb-card-title">
             <span>回收设置</span>
-            <button
-              class="lsb-btn sm ghost"
-              disabled={taskState.running}
-              onClick={resetRecycleSettings}
-            >
-              恢复默认
-            </button>
+            <span class="lsb-pill info lsb-num">
+              已开启 {enabledRecycleCount} / {recycleConfigurableSsrs.length}
+            </span>
           </div>
 
           <div class="lsb-rule-block">
@@ -445,10 +474,6 @@ export function SettingsTab() {
               <span class="lsb-title-inline">
                 <span>规则一：SSR 回收权限</span>
                 <HelpTip text="开启回收权限的 SSR 才可在「回收」页勾选；关闭后回收页对应选择框为未勾选且置灰不可点击。「富可敌国」已永久取消回收。" />
-              </span>
-              <span class="lsb-pill info lsb-num">
-                已开启 {recycleConfigurableSsrs.filter((s) => recycleAllowedSet.has(s.name)).length} /{' '}
-                {recycleConfigurableSsrs.length}
               </span>
             </div>
             <div class="lsb-table-wrap">
@@ -525,8 +550,9 @@ export function SettingsTab() {
             </div>
           </div>
         </div>
-
-        <div class="lsb-card">
+        ) : (
+        <>
+        <div class="lsb-card" key="settings-safety">
           <div class="lsb-card-title">
             <span>安全模式</span>
             <span class={`lsb-pill ${settings.dryRun ? 'dry' : 'live'}`}>
@@ -578,7 +604,7 @@ export function SettingsTab() {
           </label>
         </div>
 
-        <div class="lsb-card">
+        <div class="lsb-card" key="settings-window">
           <div class="lsb-card-title">
             <span class="lsb-title-inline">
               <span>悬浮窗尺寸</span>
@@ -644,7 +670,7 @@ export function SettingsTab() {
           </div>
         </div>
 
-        <div class="lsb-card">
+        <div class="lsb-card" key="settings-delay">
           <div class="lsb-card-title">
             <span>防风控请求间隔（毫秒）</span>
           </div>
@@ -714,7 +740,7 @@ export function SettingsTab() {
           </div>
         </div>
 
-        <div class="lsb-card">
+        <div class="lsb-card" key="settings-backup">
           <div class="lsb-card-title">
             <span>配置与统计备份</span>
             <div class="lsb-row">
@@ -740,6 +766,8 @@ export function SettingsTab() {
             已注册模块：{pluginRegistry.getAll().map((m) => `${m.name} v${m.version}`).join('、')}
           </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );
