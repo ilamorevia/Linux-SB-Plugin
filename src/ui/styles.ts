@@ -1170,8 +1170,6 @@ select:disabled {
 /* Tables with Hairline Separators */
 .lsb-table-wrap {
   overflow-x: auto;
-  max-height: min(440px, 48vh);
-  overflow-y: auto;
   border: 0.5px solid var(--lsb-separator);
   border-radius: 10px;
   background: var(--lsb-surface-solid);
@@ -1205,14 +1203,10 @@ table.lsb-table td.align-top {
   min-height: 17px;
 }
 table.lsb-table th {
-  position: sticky;
-  top: 0;
   background: var(--lsb-glass);
-  backdrop-filter: blur(12px);
   font-weight: 600;
   font-size: 11.5px;
   color: var(--lsb-text-secondary);
-  z-index: 1;
 }
 table.lsb-table tbody tr {
   transition: background var(--lsb-dur-micro) ease, opacity var(--lsb-dur-med) ease;
