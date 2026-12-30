@@ -256,7 +256,7 @@ export function RecycleTab() {
                   </th>
                   <th>SSR 称号</th>
                   <th>可回收</th>
-                  <th>本次回收</th>
+                  <th style={{ width: '116px' }}>本次回收</th>
                   <th>市场税后地板</th>
                 </tr>
               </thead>
@@ -276,7 +276,6 @@ export function RecycleTab() {
                     const maxByKeep = Math.max(0, Math.min(item.available, item.owned - keep));
                     const rawQty = qtyOverrides[item.titleId] ?? maxByKeep;
                     const qty = Math.max(0, Math.min(maxByKeep, rawQty));
-                    const rowReward = checked && todayPrice > 0 ? qty * todayPrice : 0;
                     const summary = marketSummaries[`ssr:${item.name}`] ?? marketSummaries[item.name];
                     const netFloor = summary?.netFloorPrice ?? null;
                     const diff = netFloor !== null && todayPrice > 0 ? netFloor - todayPrice : null;
@@ -310,23 +309,18 @@ export function RecycleTab() {
                           </span>
                         </td>
                         <td>
-                          <span class="lsb-row" style={{ gap: '8px', flexWrap: 'nowrap' }}>
-                            <NumberStepper
-                              size="sm"
-                              value={qty}
-                              min={0}
-                              max={maxByKeep}
-                              step={1}
-                              width="92px"
-                              disabled={!checked || taskState.running || maxByKeep === 0}
-                              onChange={(val) =>
-                                setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))
-                              }
-                            />
-                            {rowReward > 0 && (
-                              <span class="lsb-muted lsb-num">+{formatNumber(rowReward)}</span>
-                            )}
-                          </span>
+                          <NumberStepper
+                            size="sm"
+                            value={qty}
+                            min={0}
+                            max={maxByKeep}
+                            step={1}
+                            width="92px"
+                            disabled={!checked || taskState.running || maxByKeep === 0}
+                            onChange={(val) =>
+                              setQtyOverrides((prev) => ({ ...prev, [item.titleId]: val }))
+                            }
+                          />
                         </td>
                         <td>
                           {isRowScanning ? (
@@ -338,20 +332,28 @@ export function RecycleTab() {
                               type="button"
                               class="lsb-link-btn"
                               disabled={taskState.running || scanningId !== null}
-                              title="点击重新查询该称号市场地板价"
+                              title={
+                                summary.floorPrice !== null
+                                  ? `市场地板 ${summary.floorPrice} → 税后 ${netFloor}${diff !== null ? `（较回收 ${diff >= 0 ? `+${diff}` : diff}${marketWarn ? '，建议上架' : ''}）` : ''}，点击重新查询`
+                                  : '市场当前无在售，点击重新查询'
+                              }
                               onClick={() => void scanSingleSsr(item)}
                             >
-                              {summary.floorPrice !== null ? (
-                                <span class={marketWarn ? 'lsb-pill warn lsb-num' : 'lsb-muted lsb-num'}>
-                                  {summary.floorPrice} → 税后 {netFloor}
-                                  {marketWarn && diff !== null
-                                    ? ` (+${diff} 建议上架)`
-                                    : diff !== null && diff > 0
-                                      ? ` (+${diff})`
-                                      : ''}
+                              {summary.floorPrice !== null && netFloor !== null ? (
+                                <span class="lsb-row lsb-num" style={{ gap: '6px', flexWrap: 'nowrap' }}>
+                                  <span style={{ color: 'var(--lsb-text)', fontWeight: 500 }}>
+                                    {formatNumber(netFloor)}
+                                  </span>
+                                  {marketWarn && diff !== null ? (
+                                    <span class="lsb-pill warn">+{formatNumber(diff)}</span>
+                                  ) : diff !== null ? (
+                                    <span class="lsb-muted">
+                                      {diff >= 0 ? `+${formatNumber(diff)}` : formatNumber(diff)}
+                                    </span>
+                                  ) : null}
                                 </span>
                               ) : (
-                                <span class="lsb-muted">市场无在售</span>
+                                <span class="lsb-muted">无在售</span>
                               )}
                             </button>
                           ) : (
