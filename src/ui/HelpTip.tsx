@@ -24,7 +24,7 @@ const INITIAL_COORDS: TipCoords = {
 export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<TipCoords>(INITIAL_COORDS);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLSpanElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
 
   const reposition = useCallback(() => {
@@ -99,9 +99,10 @@ export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
       onMouseEnter={show}
       onMouseLeave={hide}
     >
-      <button
+      <span
         ref={triggerRef}
-        type="button"
+        role="button"
+        tabIndex={0}
         class="lsb-help-trigger"
         aria-label={label}
         onFocus={show}
@@ -112,9 +113,19 @@ export function HelpTip({ text, label = '查看说明' }: HelpTipProps) {
           if (open) hide();
           else show();
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (open) hide();
+            else show();
+          } else if (e.key === 'Escape') {
+            hide();
+          }
+        }}
       >
         ?
-      </button>
+      </span>
       {open && (
         <div
           ref={bubbleRef}
