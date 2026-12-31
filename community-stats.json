@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T08:45:47.691Z",
-  "updatedAtMs": 1798706747691,
+  "updatedAt": "2026-12-31T08:46:56.316Z",
+  "updatedAtMs": 1798706816316,
   "contributorCount": 5,
-  "batchCount": 23,
+  "batchCount": 24,
   "recentBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -27,7 +27,8 @@
     "cid_myayfgaw_cabgixwp:5:myb59k6m",
     "cid_myayfgaw_cabgixwp:6:myb7e397",
     "cid_mxybpaom_py5njhsa:9:mybagehc",
-    "cid_myavp5f4_7p6qber2:2:mybbjmfa"
+    "cid_myavp5f4_7p6qber2:2:mybbjmfa",
+    "cid_myavp5f4_7p6qber2:3:mybbl4sw"
   ],
   "pull": {
     "totalBatches": 5528,
@@ -192,39 +193,39 @@
   "forge": {
     "tiers": {
       "n": {
-        "totalForges": 97320,
-        "totalConsumed": 291960,
-        "totalProduced": 97320,
+        "totalForges": 97335,
+        "totalConsumed": 292005,
+        "totalProduced": 97335,
         "byTitle": {
           "回复达人": {
             "name": "回复达人",
             "icon": "",
             "rarity": "r",
-            "count": 20093
+            "count": 20094
           },
           "常客": {
             "name": "常客",
             "icon": "",
             "rarity": "r",
-            "count": 20072
+            "count": 20073
           },
           "话题王": {
             "name": "话题王",
             "icon": "",
             "rarity": "r",
-            "count": 20173
+            "count": 20179
           },
           "表情包大户": {
             "name": "表情包大户",
             "icon": "",
             "rarity": "r",
-            "count": 20140
+            "count": 20145
           },
           "夜猫子": {
             "name": "夜猫子",
             "icon": "",
             "rarity": "r",
-            "count": 16802
+            "count": 16804
           },
           "反贼": {
             "name": "反贼",
@@ -235,58 +236,58 @@
         }
       },
       "r": {
-        "totalForges": 60620,
-        "totalConsumed": 181860,
-        "totalProduced": 60620,
+        "totalForges": 60628,
+        "totalConsumed": 181884,
+        "totalProduced": 60628,
         "byTitle": {
           "论坛之星": {
             "name": "论坛之星",
             "icon": "",
             "rarity": "sr",
-            "count": 12369
+            "count": 12371
           },
           "键盘侠": {
             "name": "键盘侠",
             "icon": "",
             "rarity": "sr",
-            "count": 12112
+            "count": 12114
           },
           "精华收割机": {
             "name": "精华收割机",
             "icon": "",
             "rarity": "sr",
-            "count": 11823
+            "count": 11824
           },
           "万人迷": {
             "name": "万人迷",
             "icon": "",
             "rarity": "sr",
-            "count": 12276
+            "count": 12278
           },
           "社交达人": {
             "name": "社交达人",
             "icon": "",
             "rarity": "sr",
-            "count": 12040
+            "count": 12041
           }
         }
       },
       "sr": {
-        "totalForges": 13092,
-        "totalConsumed": 104736,
-        "totalProduced": 13092,
+        "totalForges": 13094,
+        "totalConsumed": 104752,
+        "totalProduced": 13094,
         "byTitle": {
           "全站偶像": {
             "name": "全站偶像",
             "icon": "",
             "rarity": "ssr",
-            "count": 5619
+            "count": 5620
           },
           "氪金大佬": {
             "name": "氪金大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 5446
+            "count": 5447
           },
           "传说之龙": {
             "name": "传说之龙",
