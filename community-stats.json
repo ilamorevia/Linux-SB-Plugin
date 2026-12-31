@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T09:07:49.759Z",
-  "updatedAtMs": 1798708069759,
+  "updatedAt": "2026-12-31T11:39:30.033Z",
+  "updatedAtMs": 1798717170033,
   "contributorCount": 5,
-  "batchCount": 27,
+  "batchCount": 28,
   "recentBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -31,39 +31,40 @@
     "cid_myavp5f4_7p6qber2:3:mybbl4sw",
     "cid_myayfgaw_cabgixwp:7:mybbw241",
     "cid_myayfgaw_cabgixwp:8:mybc6cmg",
-    "cid_myayfgaw_cabgixwp:9:mybcbxc7"
+    "cid_myayfgaw_cabgixwp:9:mybcbxc7",
+    "cid_mybhqyfl_ape8bhq8:1:mybhqyfl"
   ],
   "pull": {
-    "totalBatches": 5558,
-    "totalPulls": 555800,
-    "totalCards": 424361,
-    "totalHits": 278212,
+    "totalBatches": 5565,
+    "totalPulls": 556500,
+    "totalCards": 424918,
+    "totalHits": 278568,
     "byRarityCards": {
       "ur": 0,
-      "ssr": 3418,
-      "sr": 43973,
-      "r": 84672,
-      "n": 292298
+      "ssr": 3420,
+      "sr": 44021,
+      "r": 84777,
+      "n": 292700
     },
     "byRarityHits": {
       "ur": 0,
-      "ssr": 3418,
-      "sr": 43973,
-      "r": 84672,
-      "n": 146149
+      "ssr": 3420,
+      "sr": 44021,
+      "r": 84777,
+      "n": 146350
     },
     "byTitle": {
       "ssr:氪金大佬": {
         "name": "氪金大佬",
         "icon": "",
         "rarity": "ssr",
-        "count": 1465
+        "count": 1466
       },
       "ssr:全站偶像": {
         "name": "全站偶像",
         "icon": "",
         "rarity": "ssr",
-        "count": 1410
+        "count": 1411
       },
       "ssr:欧皇": {
         "name": "欧皇",
@@ -99,61 +100,61 @@
         "name": "社交达人",
         "icon": "",
         "rarity": "sr",
-        "count": 8942
+        "count": 8948
       },
       "sr:精华收割机": {
         "name": "精华收割机",
         "icon": "",
         "rarity": "sr",
-        "count": 8909
+        "count": 8919
       },
       "sr:万人迷": {
         "name": "万人迷",
         "icon": "",
         "rarity": "sr",
-        "count": 8800
+        "count": 8813
       },
       "sr:键盘侠": {
         "name": "键盘侠",
         "icon": "",
         "rarity": "sr",
-        "count": 8723
+        "count": 8735
       },
       "sr:论坛之星": {
         "name": "论坛之星",
         "icon": "",
         "rarity": "sr",
-        "count": 8599
+        "count": 8606
       },
       "r:回复达人": {
         "name": "回复达人",
         "icon": "",
         "rarity": "r",
-        "count": 17515
+        "count": 17535
       },
       "r:话题王": {
         "name": "话题王",
         "icon": "",
         "rarity": "r",
-        "count": 17437
+        "count": 17459
       },
       "r:表情包大户": {
         "name": "表情包大户",
         "icon": "",
         "rarity": "r",
-        "count": 17623
+        "count": 17650
       },
       "r:常客": {
         "name": "常客",
         "icon": "",
         "rarity": "r",
-        "count": 17477
+        "count": 17494
       },
       "r:夜猫子": {
         "name": "夜猫子",
         "icon": "",
         "rarity": "r",
-        "count": 14592
+        "count": 14611
       },
       "r:反贼": {
         "name": "反贼",
@@ -165,31 +166,31 @@
         "name": "路人甲",
         "icon": "",
         "rarity": "n",
-        "count": 58890
+        "count": 58970
       },
       "n:潜水员": {
         "name": "潜水员",
         "icon": "",
         "rarity": "n",
-        "count": 58440
+        "count": 58524
       },
       "n:吃瓜群众": {
         "name": "吃瓜群众",
         "icon": "",
         "rarity": "n",
-        "count": 58446
+        "count": 58514
       },
       "n:萌新": {
         "name": "萌新",
         "icon": "",
         "rarity": "n",
-        "count": 58322
+        "count": 58414
       },
       "n:打酱油的": {
         "name": "打酱油的",
         "icon": "",
         "rarity": "n",
-        "count": 58200
+        "count": 58278
       }
     }
   },
