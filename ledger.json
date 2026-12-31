@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-31T02:38:59.002Z",
-  "updatedAtMs": 1798684739002,
+  "updatedAt": "2026-12-31T02:44:21.085Z",
+  "updatedAtMs": 1798685061085,
   "processedBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -18,7 +18,8 @@
     "cid_my70q2pr_15fxzioq:3:mya2tq1h",
     "cid_myavp5f4_7p6qber2:1:myavr6gy",
     "cid_mxybpaom_py5njhsa:8:myaxlucg",
-    "cid_myayfgaw_cabgixwp:1:myayfgaw"
+    "cid_myayfgaw_cabgixwp:1:myayfgaw",
+    "cid_myayfgaw_cabgixwp:2:myaymroa"
   ],
   "contributors": {
     "gh:ilamorevia": {
@@ -46,10 +47,10 @@
       "lastUploadAt": "2026-12-31T01:24:11.278Z"
     },
     "gh:7Zxi": {
-      "batches": 1,
+      "batches": 2,
       "pulls": 1000,
-      "forges": 0,
-      "lastUploadAt": "2026-12-31T02:38:59.002Z"
+      "forges": 59,
+      "lastUploadAt": "2026-12-31T02:44:21.084Z"
     }
   },
   "pull": {
@@ -286,45 +287,45 @@
         }
       },
       "sr": {
-        "totalForges": 10168,
-        "totalConsumed": 81344,
-        "totalProduced": 10168,
+        "totalForges": 10227,
+        "totalConsumed": 81816,
+        "totalProduced": 10227,
         "byTitle": {
           "全站偶像": {
             "name": "全站偶像",
             "icon": "",
             "rarity": "ssr",
-            "count": 4371
+            "count": 4398
           },
           "氪金大佬": {
             "name": "氪金大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 4202
+            "count": 4227
           },
           "传说之龙": {
             "name": "传说之龙",
             "icon": "",
             "rarity": "ssr",
-            "count": 432
+            "count": 434
           },
           "欧皇": {
             "name": "欧皇",
             "icon": "",
             "rarity": "ssr",
-            "count": 431
+            "count": 432
           },
           "管理员之友": {
             "name": "管理员之友",
             "icon": "",
             "rarity": "ssr",
-            "count": 264
+            "count": 265
           },
           "隐藏大佬": {
             "name": "隐藏大佬",
             "icon": "",
             "rarity": "ssr",
-            "count": 361
+            "count": 364
           },
           "富可敌国": {
             "name": "富可敌国",
