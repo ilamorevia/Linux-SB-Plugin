@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-01T12:21:25.145Z",
-  "updatedAtMs": 1798806085145,
+  "updatedAt": "2027-01-01T12:23:32.696Z",
+  "updatedAtMs": 1798806212696,
   "processedBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -37,7 +37,8 @@
     "cid_mybhqyfl_ape8bhq8:5:mycd0xdw",
     "cid_mybhqyfl_ape8bhq8:6:mycxxpz5",
     "cid_mybhqyfl_ape8bhq8:7:mycyd1xf",
-    "cid_mybhqyfl_ape8bhq8:8:mycyoupw"
+    "cid_mybhqyfl_ape8bhq8:8:mycyoupw",
+    "cid_mybhqyfl_ape8bhq8:9:mycyrlqd"
   ],
   "contributors": {
     "gh:ilamorevia": {
@@ -65,40 +66,40 @@
       "lastUploadAt": "2026-12-31T08:46:56.315Z"
     },
     "gh:7Zxi": {
-      "batches": 17,
-      "pulls": 23800,
+      "batches": 18,
+      "pulls": 26800,
       "forges": 1052,
-      "lastUploadAt": "2027-01-01T12:21:25.145Z"
+      "lastUploadAt": "2027-01-01T12:23:32.696Z"
     }
   },
   "pull": {
-    "totalBatches": 5716,
-    "totalPulls": 571600,
+    "totalBatches": 5746,
+    "totalPulls": 574600,
     "byRarityCards": {
       "ur": 0,
-      "ssr": 3531,
-      "sr": 45204,
-      "r": 87077,
-      "n": 300674
+      "ssr": 3541,
+      "sr": 45433,
+      "r": 87545,
+      "n": 302154
     },
     "byTitle": {
       "ssr:氪金大佬": {
         "name": "氪金大佬",
         "icon": "",
         "rarity": "ssr",
-        "count": 1510
+        "count": 1516
       },
       "ssr:全站偶像": {
         "name": "全站偶像",
         "icon": "",
         "rarity": "ssr",
-        "count": 1461
+        "count": 1464
       },
       "ssr:欧皇": {
         "name": "欧皇",
         "icon": "",
         "rarity": "ssr",
-        "count": 156
+        "count": 157
       },
       "ssr:传说之龙": {
         "name": "传说之龙",
@@ -128,97 +129,97 @@
         "name": "社交达人",
         "icon": "",
         "rarity": "sr",
-        "count": 9197
+        "count": 9249
       },
       "sr:精华收割机": {
         "name": "精华收割机",
         "icon": "",
         "rarity": "sr",
-        "count": 9150
+        "count": 9191
       },
       "sr:万人迷": {
         "name": "万人迷",
         "icon": "",
         "rarity": "sr",
-        "count": 9033
+        "count": 9088
       },
       "sr:键盘侠": {
         "name": "键盘侠",
         "icon": "",
         "rarity": "sr",
-        "count": 8993
+        "count": 9035
       },
       "sr:论坛之星": {
         "name": "论坛之星",
         "icon": "",
         "rarity": "sr",
-        "count": 8831
+        "count": 8870
       },
       "r:回复达人": {
         "name": "回复达人",
         "icon": "",
         "rarity": "r",
-        "count": 18004
+        "count": 18093
       },
       "r:话题王": {
         "name": "话题王",
         "icon": "",
         "rarity": "r",
-        "count": 17909
+        "count": 18022
       },
       "r:表情包大户": {
         "name": "表情包大户",
         "icon": "",
         "rarity": "r",
-        "count": 18110
+        "count": 18188
       },
       "r:常客": {
         "name": "常客",
         "icon": "",
         "rarity": "r",
-        "count": 18005
+        "count": 18100
       },
       "r:夜猫子": {
         "name": "夜猫子",
         "icon": "",
         "rarity": "r",
-        "count": 15020
+        "count": 15112
       },
       "r:反贼": {
         "name": "反贼",
         "icon": "",
         "rarity": "r",
-        "count": 29
+        "count": 30
       },
       "n:路人甲": {
         "name": "路人甲",
         "icon": "",
         "rarity": "n",
-        "count": 60582
+        "count": 60898
       },
       "n:潜水员": {
         "name": "潜水员",
         "icon": "",
         "rarity": "n",
-        "count": 60034
+        "count": 60320
       },
       "n:吃瓜群众": {
         "name": "吃瓜群众",
         "icon": "",
         "rarity": "n",
-        "count": 60178
+        "count": 60504
       },
       "n:萌新": {
         "name": "萌新",
         "icon": "",
         "rarity": "n",
-        "count": 60056
+        "count": 60312
       },
       "n:打酱油的": {
         "name": "打酱油的",
         "icon": "",
         "rarity": "n",
-        "count": 59824
+        "count": 60120
       }
     }
   },
