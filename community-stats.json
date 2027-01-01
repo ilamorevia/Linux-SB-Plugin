@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2027-01-01T02:13:49.377Z",
-  "updatedAtMs": 1798769629377,
+  "updatedAt": "2027-01-01T02:15:07.578Z",
+  "updatedAtMs": 1798769707578,
   "contributorCount": 5,
-  "batchCount": 31,
+  "batchCount": 32,
   "recentBatchIds": [
     "cid_mxybpaom_py5njhsa:1:mxybpaom",
     "cid_mxybpaom_py5njhsa:2:mxyf7hcf",
@@ -35,7 +35,8 @@
     "cid_mybhqyfl_ape8bhq8:1:mybhqyfl",
     "cid_mybhqyfl_ape8bhq8:2:mycchy6i",
     "cid_mybhqyfl_ape8bhq8:3:myccl2c3",
-    "cid_mybhqyfl_ape8bhq8:4:mycczhcs"
+    "cid_mybhqyfl_ape8bhq8:4:mycczhcs",
+    "cid_mybhqyfl_ape8bhq8:5:mycd0xdw"
   ],
   "pull": {
     "totalBatches": 5638,
@@ -200,39 +201,39 @@
   "forge": {
     "tiers": {
       "n": {
-        "totalForges": 97335,
-        "totalConsumed": 292005,
-        "totalProduced": 97335,
+        "totalForges": 97734,
+        "totalConsumed": 293202,
+        "totalProduced": 97734,
         "byTitle": {
           "回复达人": {
             "name": "回复达人",
             "icon": "",
             "rarity": "r",
-            "count": 20094
+            "count": 20181
           },
           "常客": {
             "name": "常客",
             "icon": "",
             "rarity": "r",
-            "count": 20073
+            "count": 20154
           },
           "话题王": {
             "name": "话题王",
             "icon": "",
             "rarity": "r",
-            "count": 20179
+            "count": 20269
           },
           "表情包大户": {
             "name": "表情包大户",
             "icon": "",
             "rarity": "r",
-            "count": 20145
+            "count": 20226
           },
           "夜猫子": {
             "name": "夜猫子",
             "icon": "",
             "rarity": "r",
-            "count": 16804
+            "count": 16864
           },
           "反贼": {
             "name": "反贼",
